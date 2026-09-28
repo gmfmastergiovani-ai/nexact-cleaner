@@ -8,6 +8,9 @@ export const storageCategories = [
   'TEMPORARY',
   'CACHE',
   'DEVELOPMENT',
+  'EXECUTABLES',
+  'DISK_IMAGES',
+  'DATABASES',
   'OTHER',
 ] as const;
 
@@ -28,6 +31,15 @@ export type ScanStatus = 'COMPLETED' | 'CANCELLED';
 export type AnalysisCompleteness = 'COMPLETE' | 'PARTIAL';
 export type HotspotCriticality = 'NORMAL' | 'RELEVANT' | 'HIGH_CONSUMPTION' | 'DOMINANT' | 'UNDETERMINED';
 export type SystemContext = 'SYSTEM_FOLDER' | 'PROTECTED_FOLDER' | 'NONE';
+export type ClassificationConfidence = 'HIGH' | 'MEDIUM' | 'LOW';
+export type ClassificationEvidence =
+  | 'EXTENSION_MATCH'
+  | 'KNOWN_DEVELOPMENT_PATH'
+  | 'KNOWN_CACHE_PATH'
+  | 'KNOWN_TEMPORARY_PATH'
+  | 'NO_EXTENSION'
+  | 'UNKNOWN_EXTENSION';
+export type ClassificationRuleOrigin = 'EXTENSION_REGISTRY' | 'CONTEXT_RULE' | 'FALLBACK';
 
 export const storageActionKinds = [
   'OPTIMIZE',
@@ -138,6 +150,7 @@ export interface DirectoryAggregation {
   analyzedBytes: number;
   criticalPoints: ConsumptionPoint[];
   complete: boolean;
+  analysis?: StorageAnalysis;
 }
 
 export interface ScanProgress extends ScanMetrics {
@@ -159,6 +172,63 @@ export interface ScanResult {
   status: ScanStatus;
   complete: boolean;
   cancelled: boolean;
+  analysis?: StorageAnalysis;
+}
+
+export interface FileClassification {
+  category: StorageCategory;
+  evidence: ClassificationEvidence;
+  confidence: ClassificationConfidence;
+  ruleOrigin: ClassificationRuleOrigin;
+  context: string | null;
+  secondaryTags: readonly string[];
+}
+
+export interface AnalyzedFile {
+  name: string;
+  path: string;
+  logicalBytes: number;
+  extension: string | null;
+  category: StorageCategory;
+  context: string | null;
+  evidence: ClassificationEvidence;
+  confidence: ClassificationConfidence;
+  modifiedAt: string | null;
+  createdAt: string | null;
+}
+
+export interface CategoryAnalysis {
+  category: StorageCategory;
+  logicalBytes: number;
+  files: number;
+  percentage: number | 'unknown';
+  largestFiles: readonly AnalyzedFile[];
+}
+
+export interface ExtensionAnalysis {
+  extension: string | null;
+  logicalBytes: number;
+  files: number;
+}
+
+export interface DevelopmentContextAnalysis {
+  context: string;
+  logicalBytes: number;
+  files: number;
+}
+
+export interface StorageAnalysis {
+  targetPath: string;
+  logicalBytes: number;
+  files: number;
+  completeness: AnalysisCompleteness;
+  categories: readonly CategoryAnalysis[];
+  extensionsByBytes: readonly ExtensionAnalysis[];
+  extensionsByCount: readonly ExtensionAnalysis[];
+  extensionCount: number;
+  largeFiles: readonly AnalyzedFile[];
+  developmentContexts: readonly DevelopmentContextAnalysis[];
+  timeToFirstAnalysisMs: number | null;
 }
 
 export interface StorageHotspot {

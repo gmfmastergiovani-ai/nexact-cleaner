@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createDiagnosis } from '../disk/critical-point-finder';
-import type { DirectoryAggregation, HotspotCriticality, ScanProgress, ScanResult, VolumeInfo } from '../shared/contracts';
+import type { DirectoryAggregation, HotspotCriticality, ScanProgress, ScanResult, StorageCategory, VolumeInfo } from '../shared/contracts';
 
 type ViewState = 'idle' | 'scanning' | 'complete' | 'cancelled' | 'error';
 
@@ -21,6 +21,12 @@ const criticalityLabels: Record<HotspotCriticality, string> = {
 };
 
 const samePath = (left: string, right: string) => left.replace(/[\\/]$/, '').toLocaleLowerCase() === right.replace(/[\\/]$/, '').toLocaleLowerCase();
+const categoryLabels: Record<StorageCategory, string> = {
+  DOCUMENTS: 'Documentos', IMAGES: 'Imagens', VIDEOS: 'Vídeos', AUDIO: 'Áudio',
+  ARCHIVES: 'Compactados', INSTALLERS: 'Instaladores', TEMPORARY: 'Temporários',
+  CACHE: 'Cache', DEVELOPMENT: 'Desenvolvimento', EXECUTABLES: 'Executáveis',
+  DISK_IMAGES: 'Imagens de disco / discos virtuais', DATABASES: 'Bancos de dados', OTHER: 'Outros',
+};
 
 export function App() {
   const [state, setState] = useState<ViewState>('idle');
@@ -29,6 +35,9 @@ export function App() {
   const [exploredPath, setExploredPath] = useState<string | null>(null);
   const [aggregations, setAggregations] = useState<DirectoryAggregation[]>([]);
   const [rescansAvoided, setRescansAvoided] = useState(0);
+  const [viewMode, setViewMode] = useState<'location' | 'content'>('location');
+  const [selectedCategory, setSelectedCategory] = useState<StorageCategory | null>(null);
+  const [largeThreshold, setLargeThreshold] = useState(100 * 1024 ** 2);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +77,7 @@ export function App() {
         analyzedBytes: scanResult.metrics.logicalBytes,
         criticalPoints: scanResult.criticalPoints,
         complete: scanResult.complete,
+        ...(scanResult.analysis ? { analysis: scanResult.analysis } : {}),
       };
       setAggregations((current) => {
         const merged = [...current];
@@ -105,6 +115,11 @@ export function App() {
     () => createDiagnosis(selectedPath ?? exploredPath ?? '', aggregation, state === 'cancelled' ? 'CANCELLED' : 'COMPLETED'),
     [selectedPath, exploredPath, aggregation, state],
   );
+  const analysis = aggregation?.analysis;
+  const activeCategory = analysis?.categories.find((item) => item.category === selectedCategory)
+    ?? analysis?.categories.find((item) => item.logicalBytes > 0)
+    ?? null;
+  const visibleLargeFiles = analysis?.largeFiles.filter((file) => file.logicalBytes >= largeThreshold) ?? [];
 
   const explore = async (targetPath: string) => {
     if (aggregations.some((item) => samePath(item.path, targetPath))) {
@@ -189,7 +204,7 @@ export function App() {
             <div className="results">
               <div className="results-heading">
                 <div>
-                  <h3>Pontos de maior consumo</h3>
+                  <h3>{viewMode === 'location' ? 'Pontos de maior consumo' : 'Análise de armazenamento'}</h3>
                   <p>{diagnosis.targetPath}</p>
                 </div>
                 {diagnosis.completeness === 'PARTIAL' && <span className="warning">Análise parcial<small>Resultado parcial e incompleto</small></span>}
@@ -199,13 +214,17 @@ export function App() {
                   <span key={crumb.path}>{index > 0 && ' › '}<button type="button" onClick={() => void explore(crumb.path)}>{crumb.name}</button></span>
                 ))}
               </nav>
+              <div className="view-toggle" aria-label="Modo de análise">
+                <button className={viewMode === 'location' ? 'active' : ''} type="button" onClick={() => setViewMode('location')}>Localização</button>
+                <button className={viewMode === 'content' ? 'active' : ''} type="button" onClick={() => setViewMode('content')}>Conteúdo</button>
+              </div>
               {diagnosis.breadcrumbs.length > 1 && (
                 <div className="navigation-actions">
                   <button className="secondary compact" type="button" onClick={() => void explore(diagnosis.breadcrumbs.at(-2)?.path ?? selectedPath ?? '')}>Voltar</button>
                   <button className="secondary compact" type="button" onClick={() => selectedPath && void explore(selectedPath)}>Retornar ao target inicial</button>
                 </div>
               )}
-              {diagnosis.hotspots.length === 0 ? (
+              {viewMode === 'location' && (diagnosis.hotspots.length === 0 ? (
                 <p className="empty">Nenhum item analisado neste nível.</p>
               ) : (
                 <ol className="points">
@@ -220,9 +239,49 @@ export function App() {
                     );
                   })}
                 </ol>
-              )}
-              {diagnosis.principal && diagnosis.completeness === 'COMPLETE' && (
+              ))}
+              {viewMode === 'location' && diagnosis.principal && diagnosis.completeness === 'COMPLETE' && (
                 <aside className="principal-insight"><span>Principal concentração encontrada</span><strong>{diagnosis.principal.path}</strong><p>{formatBytes(diagnosis.principal.logicalBytes)}{diagnosis.principal.percentage === 'unknown' ? '' : ` · ${diagnosis.principal.percentage.toLocaleString('pt-BR')}% do armazenamento analisado neste nível.`}</p></aside>
+              )}
+              {viewMode === 'content' && !analysis && <p className="empty">A análise de conteúdo ainda não está disponível para este nível.</p>}
+              {viewMode === 'content' && analysis && (
+                <div className="content-analysis">
+                  <p className="analysis-summary"><strong>{formatBytes(analysis.logicalBytes)}</strong> analisados · {analysis.files.toLocaleString('pt-BR')} arquivos</p>
+                  {analysis.completeness === 'PARTIAL' && <p className="warning">Análise de conteúdo parcial — percentuais omitidos.</p>}
+                  <h4>Por conteúdo</h4>
+                  <div className="category-list">
+                    {analysis.categories.filter((category) => category.logicalBytes > 0 || category.category === 'OTHER').map((category) => (
+                      <button type="button" className={activeCategory?.category === category.category ? 'selected' : ''} key={category.category} onClick={() => setSelectedCategory(category.category)}>
+                        <span>{categoryLabels[category.category]}<small>{category.files.toLocaleString('pt-BR')} arquivos</small></span>
+                        <strong>{formatBytes(category.logicalBytes)}{category.percentage === 'unknown' ? '' : ` · ${category.percentage.toLocaleString('pt-BR')}%`}</strong>
+                      </button>
+                    ))}
+                  </div>
+                  {activeCategory && (
+                    <section className="category-detail">
+                      <h4>{categoryLabels[activeCategory.category]} — {formatBytes(activeCategory.logicalBytes)}</h4>
+                      {activeCategory.category === 'DEVELOPMENT' && analysis.developmentContexts.length > 0 && (
+                        <ul>{analysis.developmentContexts.map((context) => <li key={context.context}><span>{context.context}</span><strong>{formatBytes(context.logicalBytes)} · {context.files.toLocaleString('pt-BR')} arquivos</strong></li>)}</ul>
+                      )}
+                      <p>Maiores arquivos nesta categoria</p>
+                      <ul>{activeCategory.largestFiles.map((file) => <li key={file.path}><span title={file.path}>{file.name}</span><strong>{formatBytes(file.logicalBytes)}</strong></li>)}</ul>
+                    </section>
+                  )}
+                  <section className="large-files">
+                    <h4>Arquivos grandes</h4>
+                    <div className="thresholds">
+                      {[100, 500, 1024, 5120].map((megabytes) => <button className={largeThreshold === megabytes * 1024 ** 2 ? 'active' : ''} type="button" key={megabytes} onClick={() => setLargeThreshold(megabytes * 1024 ** 2)}>{megabytes >= 1024 ? `${megabytes / 1024} GB` : `${megabytes} MB`}</button>)}
+                      <label>Personalizado (MB)<input type="number" min="100" onChange={(event) => setLargeThreshold(Math.max(100, Number(event.target.value) || 100) * 1024 ** 2)} /></label>
+                    </div>
+                    {visibleLargeFiles.length === 0 ? <p className="empty">Nenhum arquivo acima deste limite.</p> : <ul>{visibleLargeFiles.map((file) => <li key={file.path}><span title={file.path}>{file.name}<small>{categoryLabels[file.category]}{file.context ? ` · ${file.context}` : ''}</small></span><strong>{formatBytes(file.logicalBytes)}</strong></li>)}</ul>}
+                  </section>
+                  <section className="extensions">
+                    <h4>Extensões</h4>
+                    <div><h5>Por espaço</h5><ol>{analysis.extensionsByBytes.slice(0, 10).map((extension) => <li key={extension.extension ?? '<none>'}><span>{extension.extension ? `.${extension.extension}` : 'Sem extensão'}</span><strong>{formatBytes(extension.logicalBytes)}</strong></li>)}</ol></div>
+                    <div><h5>Por quantidade</h5><ol>{analysis.extensionsByCount.slice(0, 10).map((extension) => <li key={extension.extension ?? '<none>'}><span>{extension.extension ? `.${extension.extension}` : 'Sem extensão'}</span><strong>{extension.files.toLocaleString('pt-BR')}</strong></li>)}</ol></div>
+                  </section>
+                  <p className="safety-note">Classificação informativa. Grande, temporário, cache ou desenvolvimento não significa descartável. Nenhuma ação será realizada.</p>
+                </div>
               )}
               <p className="session-stats">Reanálises evitadas nesta sessão: {rescansAvoided.toLocaleString('pt-BR')}</p>
               <p className="safety-note">Somente análise. Nenhum arquivo foi alterado, movido, hidratado deliberadamente ou removido.</p>

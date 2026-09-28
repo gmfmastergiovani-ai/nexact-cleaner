@@ -13,6 +13,8 @@ export interface FileStat {
   size: number;
   occupiedBytes: number | 'unknown';
   availability: StorageAvailability;
+  modifiedAt?: Date;
+  createdAt?: Date;
 }
 
 export interface ScannerFileSystem {
@@ -39,7 +41,13 @@ export const nodeScannerFileSystem: ScannerFileSystem = {
     // lstat reads metadata only. It never opens file content and therefore does
     // not deliberately hydrate Files On-Demand placeholders.
     const value = await fs.lstat(path);
-    return { size: value.size, occupiedBytes: 'unknown', availability: 'UNKNOWN' };
+    return {
+      size: value.size,
+      occupiedBytes: 'unknown',
+      availability: 'UNKNOWN',
+      modifiedAt: value.mtime,
+      createdAt: value.birthtime,
+    };
   },
   realPath: (path) => fs.realpath(path),
 };

@@ -204,6 +204,17 @@ describe('DiskScanner', () => {
     expect(insights[0]).toBe(1);
   });
 
+  it('integrates analyzer data into reusable directory aggregations', async () => {
+    const fs = new MemoryFileSystem(folder({
+      Project: folder({ node_modules: folder({ 'lib.js': file(80) }), 'report.pdf': file(20) }),
+    }));
+    const result = await new DiskScanner(fs).scan('root', { maxNavigationDepth: 3, analysis: { largeFileThresholdBytes: 50 } });
+    const project = result.directoryAggregations.find((item) => item.path === 'root\\Project');
+    expect(result.analysis).toMatchObject({ files: 2, logicalBytes: 100, completeness: 'COMPLETE' });
+    expect(project?.analysis?.categories.find((item) => item.category === 'DEVELOPMENT')).toMatchObject({ logicalBytes: 80, files: 1 });
+    expect(project?.analysis?.largeFiles[0]).toMatchObject({ name: 'lib.js', logicalBytes: 80 });
+  });
+
   it('prioritizes shallow navigation data when the aggregation budget is full', async () => {
     const fs = new MemoryFileSystem(folder({ a: folder({ b: folder({ c: file(1) }) }) }));
     const result = await new DiskScanner(fs).scan('root', {

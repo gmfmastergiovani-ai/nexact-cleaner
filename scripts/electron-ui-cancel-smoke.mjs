@@ -29,18 +29,28 @@ const expression = `(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   };
-  const analyze = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Analisar');
+  let analyze;
+  const analyzeStartedAt = Date.now();
+  while (!analyze && Date.now() - analyzeStartedAt < 10000) {
+    analyze = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Analisar');
+    if (!analyze) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   if (!analyze) throw new Error('Volume Analyze button was not found');
   analyze.click();
   await waitForText('Analisando');
   const responsiveWhileScanning = document.body.innerText.includes('Cancelar análise');
   const cancel = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Cancelar análise');
   if (!cancel) throw new Error('Cancel button was not found');
+  await new Promise((resolve) => setTimeout(resolve, 750));
   cancel.click();
   await waitForText('Análise cancelada');
+  const content = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Conteúdo');
+  content?.click();
+  await new Promise((resolve) => setTimeout(resolve, 100));
   return {
     responsiveWhileScanning,
     cancelledVisible: document.body.innerText.includes('Resultado parcial e incompleto'),
+    contentPartialVisible: document.body.innerText.includes('Análise de conteúdo parcial') && !document.body.innerText.includes('%'),
     bodyText: document.body.innerText,
   };
 })()`;

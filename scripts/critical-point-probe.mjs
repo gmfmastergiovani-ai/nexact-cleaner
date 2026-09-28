@@ -56,5 +56,16 @@ console.log(JSON.stringify({
   retainedAggregations: result.directoryAggregations.length,
   rescansAvoided: session.rescansAvoided,
   chain,
+  analysis: result.analysis && {
+    completeness: result.analysis.completeness,
+    logicalBytes: result.analysis.logicalBytes,
+    files: result.analysis.files,
+    timeToFirstAnalysisMs: result.analysis.timeToFirstAnalysisMs,
+    categories: result.analysis.categories.filter((category) => category.logicalBytes > 0),
+    topExtensionsByBytes: result.analysis.extensionsByBytes.slice(0, 10),
+    topExtensionsByCount: result.analysis.extensionsByCount.slice(0, 10),
+    largeFiles: result.analysis.largeFiles.slice(0, 10),
+    developmentContexts: result.analysis.developmentContexts,
+  },
   errors: result.errors,
 }, null, 2));

@@ -40,4 +40,11 @@ describe('storage-manager architecture', () => {
     expect(finderSource).not.toMatch(/ActionOperation|PreviewOnlyActionExecutor|\.execute\(|reclaimableBytes/);
     expect(finderSource).not.toMatch(/delete|unlink|remove|rename|writeFile/i);
   });
+
+  it('keeps the analyzer read-only and separate from Recommendation and Action', async () => {
+    const analyzerSource = await readFile(path.join(process.cwd(), 'src/storage/analysis/storage-analyzer.ts'), 'utf8');
+    const classifierSource = await readFile(path.join(process.cwd(), 'src/storage/analysis/classification-engine.ts'), 'utf8');
+    expect(analyzerSource + classifierSource).not.toMatch(/ActionOperation|Recommendation|reclaimableBytes|\.execute\(/);
+    expect(analyzerSource + classifierSource).not.toMatch(/unlink|writeFile|rmSync|rename\(/i);
+  });
 });

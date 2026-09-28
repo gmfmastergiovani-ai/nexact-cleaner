@@ -6,7 +6,7 @@
 2. **NCL-00R Storage Manager Realignment** — domínio central de armazenamento e ações generalizadas.
 3. **NCL-01 Disk/Storage Scanner — PASS** — volumes, streaming com `opendir`, metadados Windows, cancelamento e validação real.
 4. **NCL-02 Critical Point Finder — PASS** — hotspots auditáveis, insight progressivo, drill-down e cache de agregações.
-5. **NCL-03 Storage Analyzer** — explicação, classificação e findings baseados em evidência.
+5. **NCL-03 Storage Analyzer — PASS** — classificação determinística, categorias, extensões, Large Files e análise por hotspot.
 6. **NCL-04 Optimization & Safe Cleanup Engine** — recomendações, revisão e ações protegidas auditáveis.
 7. **NCL-05 Desktop Storage UI** — experiência completa do recorte V1.
 8. **NCL-06 Real Storage Validation** — cenários, volumes e performance representativos.

@@ -8,8 +8,10 @@ import type {
   ScanResult,
   ScanSkip,
   ScanSkipReason,
+  StorageAnalysis,
 } from '../../shared/contracts.js';
 import { findCriticalPoints } from '../critical-point-finder.js';
+import { StorageAnalyzer, type StorageAnalyzerOptions } from '../../storage/analysis/storage-analyzer.js';
 import { nodeScannerFileSystem, type ScannerFileSystem } from './file-system.js';
 
 export interface ScanOptions {
@@ -21,6 +23,8 @@ export interface ScanOptions {
   maxDiagnostics?: number;
   maxNavigationDepth?: number;
   maxAggregations?: number;
+  enableAnalysis?: boolean;
+  analysis?: StorageAnalyzerOptions;
 }
 
 interface DirectoryTotals {
@@ -29,6 +33,7 @@ interface DirectoryTotals {
   files: number;
   folders: number;
   complete: boolean;
+  analysis?: StorageAnalysis;
 }
 
 function errorDetails(error: unknown, itemPath: string): ScanError {
@@ -80,8 +85,10 @@ export class DiskScanner {
     let processed = 0;
     let cancelled = false;
     let firstInsightMs: number | undefined;
+    let firstAnalysisMs: number | undefined;
     let rootPreview: DirectoryAggregation | undefined;
     const shouldCancel = () => options.signal?.aborted === true || options.isCancelled?.() === true;
+    const analysisEnabled = options.enableAnalysis ?? true;
 
     const progress = (): ScanProgress => ({
       rootPath,
@@ -136,6 +143,7 @@ export class DiskScanner {
       }
 
       const top = new TopConsumers(maxCriticalPoints);
+      const analyzer = analysisEnabled ? new StorageAnalyzer(directoryPath, options.analysis) : undefined;
       let directoryLogicalBytes = 0;
       let directoryOccupiedBytes = 0;
       let occupiedKnown = true;
@@ -164,6 +172,7 @@ export class DiskScanner {
             directoryLogicalBytes += child.logicalBytes;
             directoryFiles += child.files;
             directoryFolders += child.folders + 1;
+            if (child.analysis) analyzer?.merge(child.analysis);
             if (child.occupiedBytes === 'unknown') occupiedKnown = false;
             else directoryOccupiedBytes += child.occupiedBytes;
             top.add({
@@ -185,6 +194,10 @@ export class DiskScanner {
               logicalBytes += stat.size;
               directoryLogicalBytes += stat.size;
               directoryFiles += 1;
+              if (analyzer) {
+                analyzer.observeFile(itemPath, stat.size, { modifiedAt: stat.modifiedAt, createdAt: stat.createdAt });
+                firstAnalysisMs ??= Math.round(performance.now() - startedAt);
+              }
               if (stat.availability === 'CLOUD_ONLY') cloudOnlyFiles += 1;
               if (stat.occupiedBytes === 'unknown') occupiedKnown = false;
               else directoryOccupiedBytes += stat.occupiedBytes;
@@ -215,6 +228,7 @@ export class DiskScanner {
               analyzedBytes: directoryLogicalBytes,
               criticalPoints: top.values(directoryLogicalBytes, previewComplete),
               complete: previewComplete,
+              ...(analyzer ? { analysis: analyzer.finalize(false, firstAnalysisMs ?? null) } : {}),
             };
             firstInsightMs ??= Math.round(performance.now() - startedAt);
           }
@@ -226,12 +240,17 @@ export class DiskScanner {
 
       const directoryComplete = !cancelled && errorCount === errorsAtStart && skipped === skippedAtStart;
       const criticalPoints = top.values(directoryLogicalBytes, directoryComplete);
+      const directoryAnalysis = analyzer?.finalize(
+        directoryComplete,
+        depth === 0 ? (firstAnalysisMs ?? null) : null,
+      );
       if (depth <= maxNavigationDepth) {
         const value: DirectoryAggregation = {
           path: directoryPath,
           analyzedBytes: directoryLogicalBytes,
           criticalPoints,
           complete: directoryComplete,
+          ...(directoryAnalysis ? { analysis: directoryAnalysis } : {}),
         };
         if (aggregationRecords.length < maxAggregations) {
           aggregationRecords.push({ depth, value });
@@ -250,6 +269,7 @@ export class DiskScanner {
         files: directoryFiles,
         folders: directoryFolders,
         complete: directoryComplete,
+        ...(directoryAnalysis ? { analysis: directoryAnalysis } : {}),
       };
     };
 
@@ -277,6 +297,7 @@ export class DiskScanner {
       status,
       complete: rootAggregation?.complete ?? false,
       cancelled,
+      ...(rootAggregation?.analysis ? { analysis: rootAggregation.analysis } : {}),
     };
   }
 }

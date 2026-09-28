@@ -91,4 +91,37 @@ describe('NCL shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
     await waitFor(() => expect(window.ncl.startScan).toHaveBeenNthCalledWith(2, 'C:\\Demo\\Data'));
   });
+
+  it('switches from location to content without rescanning and shows analyzer views', async () => {
+    vi.mocked(window.ncl.startScan).mockResolvedValue({
+      rootPath: 'C:\\Demo',
+      metrics: { files: 3, folders: 1, logicalBytes: 800_000_000, durationMs: 10, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
+      criticalPoints: [], directoryAggregations: [], errors: [], skippedItems: [],
+      status: 'COMPLETED', complete: true, cancelled: false,
+      analysis: {
+        targetPath: 'C:\\Demo', logicalBytes: 800_000_000, files: 3, completeness: 'COMPLETE', timeToFirstAnalysisMs: 2, extensionCount: 3,
+        categories: [
+          { category: 'DEVELOPMENT', logicalBytes: 600_000_000, files: 1, percentage: 75, largestFiles: [{ name: 'bundle.js', path: 'C:\\Demo\\dist\\bundle.js', logicalBytes: 600_000_000, extension: 'js', category: 'DEVELOPMENT', context: 'dist', evidence: 'KNOWN_DEVELOPMENT_PATH', confidence: 'HIGH', modifiedAt: null, createdAt: null }] },
+          { category: 'DOCUMENTS', logicalBytes: 100_000_000, files: 1, percentage: 12.5, largestFiles: [] },
+          { category: 'OTHER', logicalBytes: 100_000_000, files: 1, percentage: 12.5, largestFiles: [] },
+        ],
+        extensionsByBytes: [{ extension: 'js', logicalBytes: 600_000_000, files: 1 }, { extension: 'pdf', logicalBytes: 100_000_000, files: 1 }, { extension: null, logicalBytes: 100_000_000, files: 1 }],
+        extensionsByCount: [{ extension: 'js', logicalBytes: 600_000_000, files: 1 }, { extension: 'pdf', logicalBytes: 100_000_000, files: 1 }, { extension: null, logicalBytes: 100_000_000, files: 1 }],
+        largeFiles: [{ name: 'bundle.js', path: 'C:\\Demo\\dist\\bundle.js', logicalBytes: 600_000_000, extension: 'js', category: 'DEVELOPMENT', context: 'dist', evidence: 'KNOWN_DEVELOPMENT_PATH', confidence: 'HIGH', modifiedAt: null, createdAt: null }],
+        developmentContexts: [{ context: 'build/dist', logicalBytes: 600_000_000, files: 1 }],
+      },
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
+    await screen.findByText('Análise concluída');
+    fireEvent.click(screen.getByRole('button', { name: 'Conteúdo' }));
+    expect(screen.getByText('Por conteúdo')).toBeInTheDocument();
+    expect(screen.getByText('Desenvolvimento')).toBeInTheDocument();
+    expect(screen.getByText('Arquivos grandes')).toBeInTheDocument();
+    expect(screen.getByText('Por espaço')).toBeInTheDocument();
+    expect(screen.getByText('Por quantidade')).toBeInTheDocument();
+    expect(screen.getAllByText('Sem extensão')).toHaveLength(2);
+    expect(screen.getByText(/Grande, temporário, cache ou desenvolvimento não significa descartável/)).toBeInTheDocument();
+    expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
+  });
 });
