@@ -1,32 +1,57 @@
 import path from 'node:path';
-import { findCriticalPoints } from '../critical-point-finder.js';
 import type {
   ConsumptionPoint,
+  DirectoryAggregation,
+  KnownOrUnknown,
   ScanError,
   ScanProgress,
   ScanResult,
+  ScanSkip,
+  ScanSkipReason,
 } from '../../shared/contracts.js';
+import { findCriticalPoints } from '../critical-point-finder.js';
 import { nodeScannerFileSystem, type ScannerFileSystem } from './file-system.js';
 
 export interface ScanOptions {
   signal?: AbortSignal;
+  isCancelled?: () => boolean;
   onProgress?: (progress: ScanProgress) => void;
   progressEvery?: number;
   maxCriticalPoints?: number;
+  maxDiagnostics?: number;
+  maxNavigationDepth?: number;
+  maxAggregations?: number;
 }
 
-interface PendingDirectory {
-  path: string;
-  bucket: number;
+interface DirectoryTotals {
+  logicalBytes: number;
+  occupiedBytes: KnownOrUnknown;
 }
 
 function errorDetails(error: unknown, itemPath: string): ScanError {
   const value = error as NodeJS.ErrnoException;
-  return {
-    path: itemPath,
-    code: value.code ?? 'UNKNOWN',
-    message: value.message ?? String(error),
-  };
+  return { path: itemPath, code: value.code ?? 'UNKNOWN', message: value.message ?? String(error) };
+}
+
+function percentage(bytes: number, total: number): number | 'unknown' {
+  return total > 0 ? Math.round((bytes / total) * 100_00) / 100 : 'unknown';
+}
+
+class TopConsumers {
+  private readonly points: ConsumptionPoint[] = [];
+
+  constructor(private readonly limit: number) {}
+
+  add(point: ConsumptionPoint) {
+    if (this.limit === 0) return;
+    this.points.push(point);
+    this.points.splice(0, this.points.length, ...findCriticalPoints(this.points, this.limit));
+  }
+
+  values(total: number): ConsumptionPoint[] {
+    return findCriticalPoints(this.points, this.limit)
+      .map((point) => ({ ...point, percentage: percentage(point.logicalBytes, total) }));
+  }
 }
 
 export class DiskScanner {
@@ -35,107 +60,171 @@ export class DiskScanner {
   async scan(rootPath: string, options: ScanOptions = {}): Promise<ScanResult> {
     const startedAt = performance.now();
     const progressEvery = Math.max(1, options.progressEvery ?? 250);
+    const maxCriticalPoints = Math.max(0, options.maxCriticalPoints ?? 10);
+    const maxDiagnostics = Math.max(0, options.maxDiagnostics ?? 1_000);
+    const maxNavigationDepth = Math.max(0, options.maxNavigationDepth ?? 2);
+    const maxAggregations = Math.max(1, options.maxAggregations ?? 1_000);
     const errors: ScanError[] = [];
-    const points: ConsumptionPoint[] = [];
-    const pending: PendingDirectory[] = [];
+    const skippedItems: ScanSkip[] = [];
+    const aggregationRecords: Array<{ depth: number; value: DirectoryAggregation }> = [];
     const visited = new Set<string>();
     let files = 0;
     let folders = 0;
     let logicalBytes = 0;
+    let errorCount = 0;
+    let skipped = 0;
+    let cloudOnlyFiles = 0;
     let processed = 0;
     let cancelled = false;
+    const shouldCancel = () => options.signal?.aborted === true || options.isCancelled?.() === true;
 
     const progress = (): ScanProgress => ({
       rootPath,
       phase: 'scanning',
+      progressPercent: 'unknown',
       files,
       folders,
       logicalBytes,
-      errors: errors.length,
+      errors: errorCount,
+      skipped,
+      cloudOnlyFiles,
       durationMs: Math.round(performance.now() - startedAt),
     });
 
-    const recordError = (error: unknown, itemPath: string) => {
-      const detail = errorDetails(error, itemPath);
-      // Files disappearing during a scan are expected and do not make the scan fail.
-      if (detail.code !== 'ENOENT') errors.push(detail);
+    const emitProgress = () => {
+      processed += 1;
+      if (processed % progressEvery === 0) options.onProgress?.(progress());
     };
 
-    const inspectEntries = async (directoryPath: string, bucket: number | null) => {
-      let entries;
-      try {
-        entries = await this.fileSystem.readDirectory(directoryPath);
-      } catch (error) {
-        recordError(error, directoryPath);
+    const recordSkip = (itemPath: string, reason: ScanSkipReason) => {
+      skipped += 1;
+      if (skippedItems.length < maxDiagnostics) skippedItems.push({ path: itemPath, reason });
+    };
+
+    const recordError = (error: unknown, itemPath: string) => {
+      const detail = errorDetails(error, itemPath);
+      if (detail.code === 'ENOENT') {
+        recordSkip(itemPath, 'DISAPPEARED');
         return;
       }
+      errorCount += 1;
+      if (errors.length < maxDiagnostics) errors.push(detail);
+    };
 
-      for (const entry of entries) {
-        if (options.signal?.aborted) {
-          cancelled = true;
-          return;
+    const scanDirectory = async (directoryPath: string, depth: number): Promise<DirectoryTotals> => {
+      if (shouldCancel()) {
+        cancelled = true;
+        return { logicalBytes: 0, occupiedBytes: 'unknown' };
+      }
+
+      try {
+        const canonicalPath = (await this.fileSystem.realPath(directoryPath)).toLocaleLowerCase();
+        if (visited.has(canonicalPath)) {
+          recordSkip(directoryPath, 'DUPLICATE_PATH');
+          return { logicalBytes: 0, occupiedBytes: 'unknown' };
         }
+        visited.add(canonicalPath);
+      } catch (error) {
+        recordError(error, directoryPath);
+        return { logicalBytes: 0, occupiedBytes: 'unknown' };
+      }
 
-        const itemPath = path.join(directoryPath, entry.name);
-        if (entry.isSymbolicLink()) continue;
+      const top = new TopConsumers(maxCriticalPoints);
+      let directoryLogicalBytes = 0;
+      let directoryOccupiedBytes = 0;
+      let occupiedKnown = true;
 
-        if (entry.isDirectory()) {
-          folders += 1;
-          const pointIndex = bucket ?? points.push({
-            name: entry.name,
-            path: itemPath,
-            kind: 'folder',
-            logicalBytes: 0,
-            occupiedBytes: 'unknown',
-          }) - 1;
-          pending.push({ path: itemPath, bucket: pointIndex });
-        } else if (entry.isFile()) {
-          try {
-            const stat = await this.fileSystem.stat(itemPath);
-            files += 1;
-            logicalBytes += stat.size;
-            if (bucket === null) {
-              points.push({
+      try {
+        for await (const entry of this.fileSystem.openDirectory(directoryPath)) {
+          if (shouldCancel()) {
+            cancelled = true;
+            break;
+          }
+
+          const itemPath = path.join(directoryPath, entry.name);
+          if (entry.isReparsePoint() || entry.isSymbolicLink()) {
+            recordSkip(itemPath, entry.isSymbolicLink() ? 'SYMBOLIC_LINK' : 'REPARSE_POINT');
+            emitProgress();
+            continue;
+          }
+
+          if (entry.isDirectory()) {
+            folders += 1;
+            const child = await scanDirectory(itemPath, depth + 1);
+            directoryLogicalBytes += child.logicalBytes;
+            if (child.occupiedBytes === 'unknown') occupiedKnown = false;
+            else directoryOccupiedBytes += child.occupiedBytes;
+            top.add({
+              name: entry.name,
+              path: itemPath,
+              kind: 'folder',
+              logicalBytes: child.logicalBytes,
+              occupiedBytes: child.occupiedBytes,
+              availability: 'LOCAL',
+              percentage: 'unknown',
+            });
+          } else if (entry.isFile()) {
+            try {
+              const stat = await this.fileSystem.stat(itemPath);
+              files += 1;
+              logicalBytes += stat.size;
+              directoryLogicalBytes += stat.size;
+              if (stat.availability === 'CLOUD_ONLY') cloudOnlyFiles += 1;
+              if (stat.occupiedBytes === 'unknown') occupiedKnown = false;
+              else directoryOccupiedBytes += stat.occupiedBytes;
+              top.add({
                 name: entry.name,
                 path: itemPath,
                 kind: 'file',
                 logicalBytes: stat.size,
-                occupiedBytes: 'unknown',
+                occupiedBytes: stat.occupiedBytes,
+                availability: stat.availability,
+                percentage: 'unknown',
               });
-            } else {
-              points[bucket].logicalBytes += stat.size;
+            } catch (error) {
+              recordError(error, itemPath);
             }
-          } catch (error) {
-            recordError(error, itemPath);
+          } else {
+            recordSkip(itemPath, 'UNSUPPORTED_ITEM');
+          }
+
+          emitProgress();
+          if (cancelled) break;
+        }
+      } catch (error) {
+        recordError(error, directoryPath);
+      }
+
+      const criticalPoints = top.values(directoryLogicalBytes);
+      if (depth <= maxNavigationDepth) {
+        const value: DirectoryAggregation = {
+          path: directoryPath,
+          analyzedBytes: directoryLogicalBytes,
+          criticalPoints,
+          complete: !cancelled,
+        };
+        if (aggregationRecords.length < maxAggregations) {
+          aggregationRecords.push({ depth, value });
+        } else {
+          const deepestDepth = Math.max(...aggregationRecords.map((record) => record.depth));
+          if (depth < deepestDepth) {
+            const replaceIndex = aggregationRecords.findIndex((record) => record.depth === deepestDepth);
+            aggregationRecords[replaceIndex] = { depth, value };
           }
         }
-
-        processed += 1;
-        if (processed % progressEvery === 0) options.onProgress?.(progress());
       }
+
+      return {
+        logicalBytes: directoryLogicalBytes,
+        occupiedBytes: occupiedKnown ? directoryOccupiedBytes : 'unknown',
+      };
     };
 
-    await inspectEntries(rootPath, null);
-
-    while (pending.length > 0 && !cancelled) {
-      if (options.signal?.aborted) {
-        cancelled = true;
-        break;
-      }
-
-      const current = pending.pop()!;
-      try {
-        const canonicalPath = (await this.fileSystem.realPath(current.path)).toLocaleLowerCase();
-        if (visited.has(canonicalPath)) continue;
-        visited.add(canonicalPath);
-      } catch (error) {
-        recordError(error, current.path);
-        continue;
-      }
-      await inspectEntries(current.path, current.bucket);
-    }
-
+    await scanDirectory(rootPath, 0);
     options.onProgress?.(progress());
+    const directoryAggregations = aggregationRecords.map((record) => record.value);
+    const rootAggregation = directoryAggregations.find((entry) => entry.path === rootPath);
+    const status = cancelled ? 'CANCELLED' : 'COMPLETED';
 
     return {
       rootPath,
@@ -143,11 +232,17 @@ export class DiskScanner {
         files,
         folders,
         logicalBytes,
-        errors: errors.length,
+        errors: errorCount,
+        skipped,
+        cloudOnlyFiles,
         durationMs: Math.round(performance.now() - startedAt),
       },
-      criticalPoints: findCriticalPoints(points, options.maxCriticalPoints ?? 10),
+      criticalPoints: rootAggregation?.criticalPoints ?? [],
+      directoryAggregations,
       errors,
+      skippedItems,
+      status,
+      complete: status === 'COMPLETED',
       cancelled,
     };
   }

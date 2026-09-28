@@ -14,6 +14,8 @@ npm run dev
 ```powershell
 npm run verify
 npm run package:dir
+npm run benchmark:scanner
+npm run probe:scanner -- C:\caminho\para\pasta
 ```
 
 Consulte [produto](docs/NCL-00-PRODUCT.md), [arquitetura](docs/NCL-00-ARCHITECTURE.md), [segurança](docs/NCL-00-SECURITY.md) e [roadmap](docs/NCL-ROADMAP.md).

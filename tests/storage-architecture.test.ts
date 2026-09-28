@@ -29,4 +29,9 @@ describe('storage-manager architecture', () => {
     expect(coreSource).not.toMatch(/CleanupCandidate|CleanupOperation|CleanupResult/);
     expect(coreSource).not.toMatch(/from\s+['"].*clean/i);
   });
+
+  it('keeps the storage scanner independent from Action execution', async () => {
+    const scannerSource = await readFile(path.join(process.cwd(), 'src/disk/scanner/disk-scanner.ts'), 'utf8');
+    expect(scannerSource).not.toMatch(/ActionOperation|PreviewOnlyActionExecutor|\.execute\(/);
+  });
 });

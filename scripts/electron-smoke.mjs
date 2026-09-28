@@ -13,7 +13,8 @@ await new Promise((resolve, reject) => {
 });
 
 const expression = `(async () => {
-  const apiAvailable = typeof window.ncl?.startScan === 'function' && typeof window.ncl?.selectFolder === 'function';
+  const apiAvailable = typeof window.ncl?.startScan === 'function' && typeof window.ncl?.selectFolder === 'function' && typeof window.ncl?.listVolumes === 'function';
+  const volumes = await window.ncl.listVolumes();
   if (await window.ncl.cancelScan()) {
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -22,6 +23,7 @@ const expression = `(async () => {
     title: document.title,
     bodyText: document.body.innerText,
     apiAvailable,
+    volumes,
     result
   };
 })()`;

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { NclApi, ScanProgress, ScanResult } from '../shared/contracts.js';
 
 const api: NclApi = {
+  listVolumes: () => ipcRenderer.invoke('ncl:list-volumes') as ReturnType<NclApi['listVolumes']>,
   selectFolder: () => ipcRenderer.invoke('ncl:select-folder') as Promise<string | null>,
   startScan: (rootPath: string) => ipcRenderer.invoke('ncl:start-scan', rootPath) as Promise<ScanResult>,
   cancelScan: () => ipcRenderer.invoke('ncl:cancel-scan') as Promise<boolean>,

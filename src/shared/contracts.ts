@@ -23,6 +23,8 @@ export type StorageTargetKind =
   | 'NETWORK'
   | 'CLOUD';
 export type StorageMedium = 'SSD' | 'HDD' | 'FLASH' | 'NETWORK' | 'CLOUD' | 'UNKNOWN';
+export type StorageAvailability = 'LOCAL' | 'CLOUD_ONLY' | 'PARTIAL' | 'UNKNOWN';
+export type ScanStatus = 'COMPLETED' | 'CANCELLED';
 
 export const storageActionKinds = [
   'OPTIMIZE',
@@ -53,6 +55,13 @@ export interface StorageMetrics {
   freeBytes: KnownOrUnknown;
   analyzedBytes: number;
   reclaimableBytes: KnownOrUnknown;
+}
+
+export interface VolumeInfo extends StorageTarget {
+  kind: 'VOLUME' | 'REMOVABLE';
+  mountPoint: string;
+  filesystem: string | 'unknown';
+  metrics: StorageMetrics;
 }
 
 export interface StorageItem {
@@ -86,12 +95,26 @@ export interface ScanError {
   message: string;
 }
 
+export type ScanSkipReason =
+  | 'REPARSE_POINT'
+  | 'SYMBOLIC_LINK'
+  | 'DISAPPEARED'
+  | 'UNSUPPORTED_ITEM'
+  | 'DUPLICATE_PATH';
+
+export interface ScanSkip {
+  path: string;
+  reason: ScanSkipReason;
+}
+
 export interface ScanMetrics {
   files: number;
   folders: number;
   logicalBytes: number;
   durationMs: number;
   errors: number;
+  skipped: number;
+  cloudOnlyFiles: number;
 }
 
 export interface ConsumptionPoint {
@@ -100,18 +123,32 @@ export interface ConsumptionPoint {
   kind: 'folder' | 'file';
   logicalBytes: number;
   occupiedBytes: KnownOrUnknown;
+  availability: StorageAvailability;
+  percentage: number | 'unknown';
+}
+
+export interface DirectoryAggregation {
+  path: string;
+  analyzedBytes: number;
+  criticalPoints: ConsumptionPoint[];
+  complete: boolean;
 }
 
 export interface ScanProgress extends ScanMetrics {
   rootPath: string;
   phase: 'scanning';
+  progressPercent: 'unknown';
 }
 
 export interface ScanResult {
   rootPath: string;
   metrics: ScanMetrics;
   criticalPoints: ConsumptionPoint[];
+  directoryAggregations: DirectoryAggregation[];
   errors: ScanError[];
+  skippedItems: ScanSkip[];
+  status: ScanStatus;
+  complete: boolean;
   cancelled: boolean;
 }
 
@@ -155,6 +192,7 @@ export interface ActionResult {
 }
 
 export interface NclApi {
+  listVolumes(): Promise<VolumeInfo[]>;
   selectFolder(): Promise<string | null>;
   startScan(rootPath: string): Promise<ScanResult>;
   cancelScan(): Promise<boolean>;

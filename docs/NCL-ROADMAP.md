@@ -4,7 +4,7 @@
 
 1. **NCL-00 Product Foundation & Architecture — PASS** — shell, contratos, probe e decisões.
 2. **NCL-00R Storage Manager Realignment** — domínio central de armazenamento e ações generalizadas.
-3. **NCL-01 Disk/Storage Scanner** — volumes, escala, streaming com `opendir`, metadados Windows e testes reais.
+3. **NCL-01 Disk/Storage Scanner — PASS** — volumes, streaming com `opendir`, metadados Windows, cancelamento e validação real.
 4. **NCL-02 Critical Point Finder** — drill-down e agregações eficientes.
 5. **NCL-03 Storage Analyzer** — explicação, classificação e findings baseados em evidência.
 6. **NCL-04 Optimization & Safe Cleanup Engine** — recomendações, revisão e ações protegidas auditáveis.

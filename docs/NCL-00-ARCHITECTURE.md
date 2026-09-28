@@ -51,7 +51,7 @@ Cloud
   └── placeholder; nenhuma implementação
 ```
 
-O renderer não tem acesso a Node. O main abre o seletor nativo e cria um worker por scan. O worker transmite snapshots de progresso e aceita cancelamento. A implementação usa pilha de diretórios e mantém apenas entradas do diretório corrente, caminhos pendentes, caminhos canônicos visitados e agregados dos filhos imediatos — não uma árvore completa de arquivos.
+O renderer não tem acesso a Node. O main enumera volumes, abre o seletor nativo e cria um worker por scan. O worker transmite snapshots de progresso e aceita cancelamento. Desde o NCL-01, a implementação usa DFS assíncrona sobre `opendir`, rankings Top-K e agregações de navegação limitadas — não uma árvore completa de arquivos.
 
 ## Modelo de domínio
 
@@ -69,12 +69,12 @@ Finding (o que foi observado)
 
 ## Scanner e Critical Point Finder
 
-- Não segue links simbólicos/junctions.
+- Não segue links simbólicos, junctions ou reparse points detectáveis.
 - Mantém conjunto de caminhos canônicos para prevenir ciclos/aliases.
 - Continua em EACCES e outros erros de item, registrando-os.
 - Trata ENOENT durante a leitura como desaparecimento concorrente esperado.
 - Verifica AbortSignal entre itens e diretórios.
-- Agrega cada descendente no filho imediato da raiz e ordena pelo tamanho lógico.
+- Agrega os maiores filhos de diretórios retidos e calcula percentuais sobre bytes lógicos analisados naquele nível.
 
 ## Estrutura
 

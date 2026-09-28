@@ -3,10 +3,12 @@ import { Worker } from 'node:worker_threads';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ScanProgress, ScanResult } from '../shared/contracts.js';
+import { WindowsVolumeProvider } from '../storage/volumes/windows-volume-provider.js';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
-let activeWorker: Worker | null = null;
+let activeScan: { worker: Worker; cancellationFlag: Int32Array } | null = null;
+const volumeProvider = new WindowsVolumeProvider();
 
 // Deterministic smoke-test hooks for restricted CI/desktop sandboxes.
 if (process.env.NCL_USER_DATA_PATH) app.setPath('userData', path.resolve(process.env.NCL_USER_DATA_PATH));
@@ -46,15 +48,18 @@ ipcMain.handle('ncl:select-folder', async () => {
   return selection.canceled ? null : selection.filePaths[0];
 });
 
+ipcMain.handle('ncl:list-volumes', () => volumeProvider.list());
+
 ipcMain.handle('ncl:start-scan', async (_event, rootPath: string): Promise<ScanResult> => {
-  if (activeWorker) throw new Error('A scan is already running');
+  if (activeScan) throw new Error('A scan is already running');
 
   return new Promise<ScanResult>((resolve, reject) => {
     const worker = new Worker(path.join(currentDirectory, 'scanner-worker.js'));
-    activeWorker = worker;
+    const cancellationFlag = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+    activeScan = { worker, cancellationFlag };
 
     const finish = () => {
-      activeWorker = null;
+      if (activeScan?.worker === worker) activeScan = null;
       void worker.terminate();
     };
 
@@ -73,13 +78,13 @@ ipcMain.handle('ncl:start-scan', async (_event, rootPath: string): Promise<ScanR
       finish();
       reject(error);
     });
-    worker.postMessage({ type: 'start', rootPath });
+    worker.postMessage({ type: 'start', rootPath, cancellationBuffer: cancellationFlag.buffer });
   });
 });
 
 ipcMain.handle('ncl:cancel-scan', () => {
-  if (!activeWorker) return false;
-  activeWorker.postMessage({ type: 'cancel' });
+  if (!activeScan) return false;
+  Atomics.store(activeScan.cancellationFlag, 0, 1);
   return true;
 });
 

@@ -3,18 +3,17 @@ import { DiskScanner } from '../disk/scanner/disk-scanner.js';
 
 if (!parentPort) throw new Error('Scanner worker must run in a worker thread');
 
-const controller = new AbortController();
-parentPort.on('message', (message: { type: 'start' | 'cancel'; rootPath?: string }) => {
-  if (message.type === 'cancel') {
-    controller.abort();
-    return;
-  }
-
-  if (message.type === 'start' && message.rootPath) {
+parentPort.on('message', (message: {
+  type: 'start';
+  rootPath?: string;
+  cancellationBuffer?: SharedArrayBuffer;
+}) => {
+  if (message.type === 'start' && message.rootPath && message.cancellationBuffer) {
+    const cancellationFlag = new Int32Array(message.cancellationBuffer);
     const scanner = new DiskScanner();
     void scanner
       .scan(message.rootPath, {
-        signal: controller.signal,
+        isCancelled: () => Atomics.load(cancellationFlag, 0) === 1,
         onProgress: (value) => parentPort?.postMessage({ type: 'progress', value }),
       })
       .then((value) => parentPort?.postMessage({ type: 'result', value }))
