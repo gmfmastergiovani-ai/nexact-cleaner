@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-electron/
+release/
+.npm-cache/
+.electron-cache/
+.electron-builder-cache/
+.electron-localappdata/
+.electron-smoke-profile*/
+electron-stdout.log
+electron-stderr.log
+coverage/
+*.log
+.DS_Store
