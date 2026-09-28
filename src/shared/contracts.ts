@@ -25,6 +25,9 @@ export type StorageTargetKind =
 export type StorageMedium = 'SSD' | 'HDD' | 'FLASH' | 'NETWORK' | 'CLOUD' | 'UNKNOWN';
 export type StorageAvailability = 'LOCAL' | 'CLOUD_ONLY' | 'PARTIAL' | 'UNKNOWN';
 export type ScanStatus = 'COMPLETED' | 'CANCELLED';
+export type AnalysisCompleteness = 'COMPLETE' | 'PARTIAL';
+export type HotspotCriticality = 'NORMAL' | 'RELEVANT' | 'HIGH_CONSUMPTION' | 'DOMINANT' | 'UNDETERMINED';
+export type SystemContext = 'SYSTEM_FOLDER' | 'PROTECTED_FOLDER' | 'NONE';
 
 export const storageActionKinds = [
   'OPTIMIZE',
@@ -125,6 +128,9 @@ export interface ConsumptionPoint {
   occupiedBytes: KnownOrUnknown;
   availability: StorageAvailability;
   percentage: number | 'unknown';
+  files: number;
+  folders: number;
+  complete: boolean;
 }
 
 export interface DirectoryAggregation {
@@ -138,6 +144,9 @@ export interface ScanProgress extends ScanMetrics {
   rootPath: string;
   phase: 'scanning';
   progressPercent: 'unknown';
+  /** A reliable, but possibly partial, snapshot of the selected target's direct children. */
+  insight?: DirectoryAggregation;
+  timeToFirstInsightMs?: number;
 }
 
 export interface ScanResult {
@@ -150,6 +159,35 @@ export interface ScanResult {
   status: ScanStatus;
   complete: boolean;
   cancelled: boolean;
+}
+
+export interface StorageHotspot {
+  targetPath: string;
+  name: string;
+  path: string;
+  kind: 'folder' | 'file';
+  logicalBytes: number;
+  occupiedBytes: KnownOrUnknown;
+  percentage: number | 'unknown';
+  files: number;
+  folders: number;
+  depth: number;
+  evidence: readonly string[];
+  completeness: AnalysisCompleteness;
+  scanState: ScanStatus;
+  criticality: HotspotCriticality;
+  systemContext: SystemContext;
+  childrenSummary: { files: number; folders: number };
+}
+
+export interface StorageDiagnosis {
+  targetPath: string;
+  breadcrumbs: readonly { name: string; path: string }[];
+  hotspots: readonly StorageHotspot[];
+  completeness: AnalysisCompleteness;
+  scanState: ScanStatus;
+  principal: StorageHotspot | null;
+  requiresScan: boolean;
 }
 
 export interface Finding {

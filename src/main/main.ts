@@ -40,6 +40,7 @@ function createWindow() {
 }
 
 ipcMain.handle('ncl:select-folder', async () => {
+  if (process.env.NCL_SMOKE_FOLDER) return path.resolve(process.env.NCL_SMOKE_FOLDER);
   if (!mainWindow) return null;
   const selection = await dialog.showOpenDialog(mainWindow, {
     title: 'Selecionar pasta para análise',

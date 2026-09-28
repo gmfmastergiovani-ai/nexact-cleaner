@@ -97,6 +97,8 @@ describe('DiskScanner', () => {
     const result = await new DiskScanner(fs).scan('root');
     expect(result.metrics).toMatchObject({ files: 1, logicalBytes: 20, errors: 1 });
     expect(result.errors[0].code).toBe('EACCES');
+    expect(result.complete).toBe(false);
+    expect(result.criticalPoints[0].percentage).toBe('unknown');
   });
 
   it('tolerates an item removed during analysis', async () => {
@@ -188,6 +190,18 @@ describe('DiskScanner', () => {
     expect(users?.criticalPoints.map((point) => [point.name, point.logicalBytes])).toEqual([
       ['Alice', 60], ['Bob', 40],
     ]);
+  });
+
+  it('emits a progressive first insight before the final result', async () => {
+    const insights: number[] = [];
+    await new DiskScanner(new MemoryFileSystem(folder({ first: file(10), second: file(20) }))).scan('root', {
+      progressEvery: 1,
+      onProgress: (value) => {
+        if (value.insight) insights.push(value.insight.criticalPoints.length);
+      },
+    });
+    expect(insights.length).toBeGreaterThan(0);
+    expect(insights[0]).toBe(1);
   });
 
   it('prioritizes shallow navigation data when the aggregation budget is full', async () => {

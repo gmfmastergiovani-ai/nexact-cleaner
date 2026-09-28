@@ -34,4 +34,10 @@ describe('storage-manager architecture', () => {
     const scannerSource = await readFile(path.join(process.cwd(), 'src/disk/scanner/disk-scanner.ts'), 'utf8');
     expect(scannerSource).not.toMatch(/ActionOperation|PreviewOnlyActionExecutor|\.execute\(/);
   });
+
+  it('keeps diagnosis read-only and free from operational actions', async () => {
+    const finderSource = await readFile(path.join(process.cwd(), 'src/disk/critical-point-finder.ts'), 'utf8');
+    expect(finderSource).not.toMatch(/ActionOperation|PreviewOnlyActionExecutor|\.execute\(|reclaimableBytes/);
+    expect(finderSource).not.toMatch(/delete|unlink|remove|rename|writeFile/i);
+  });
 });

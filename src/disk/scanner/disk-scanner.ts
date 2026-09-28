@@ -26,6 +26,9 @@ export interface ScanOptions {
 interface DirectoryTotals {
   logicalBytes: number;
   occupiedBytes: KnownOrUnknown;
+  files: number;
+  folders: number;
+  complete: boolean;
 }
 
 function errorDetails(error: unknown, itemPath: string): ScanError {
@@ -48,9 +51,9 @@ class TopConsumers {
     this.points.splice(0, this.points.length, ...findCriticalPoints(this.points, this.limit));
   }
 
-  values(total: number): ConsumptionPoint[] {
+  values(total: number, complete: boolean): ConsumptionPoint[] {
     return findCriticalPoints(this.points, this.limit)
-      .map((point) => ({ ...point, percentage: percentage(point.logicalBytes, total) }));
+      .map((point) => ({ ...point, percentage: complete ? percentage(point.logicalBytes, total) : 'unknown' }));
   }
 }
 
@@ -76,6 +79,8 @@ export class DiskScanner {
     let cloudOnlyFiles = 0;
     let processed = 0;
     let cancelled = false;
+    let firstInsightMs: number | undefined;
+    let rootPreview: DirectoryAggregation | undefined;
     const shouldCancel = () => options.signal?.aborted === true || options.isCancelled?.() === true;
 
     const progress = (): ScanProgress => ({
@@ -89,6 +94,7 @@ export class DiskScanner {
       skipped,
       cloudOnlyFiles,
       durationMs: Math.round(performance.now() - startedAt),
+      ...(rootPreview ? { insight: rootPreview, timeToFirstInsightMs: firstInsightMs } : {}),
     });
 
     const emitProgress = () => {
@@ -114,25 +120,29 @@ export class DiskScanner {
     const scanDirectory = async (directoryPath: string, depth: number): Promise<DirectoryTotals> => {
       if (shouldCancel()) {
         cancelled = true;
-        return { logicalBytes: 0, occupiedBytes: 'unknown' };
+        return { logicalBytes: 0, occupiedBytes: 'unknown', files: 0, folders: 0, complete: false };
       }
 
       try {
         const canonicalPath = (await this.fileSystem.realPath(directoryPath)).toLocaleLowerCase();
         if (visited.has(canonicalPath)) {
           recordSkip(directoryPath, 'DUPLICATE_PATH');
-          return { logicalBytes: 0, occupiedBytes: 'unknown' };
+          return { logicalBytes: 0, occupiedBytes: 'unknown', files: 0, folders: 0, complete: false };
         }
         visited.add(canonicalPath);
       } catch (error) {
         recordError(error, directoryPath);
-        return { logicalBytes: 0, occupiedBytes: 'unknown' };
+        return { logicalBytes: 0, occupiedBytes: 'unknown', files: 0, folders: 0, complete: false };
       }
 
       const top = new TopConsumers(maxCriticalPoints);
       let directoryLogicalBytes = 0;
       let directoryOccupiedBytes = 0;
       let occupiedKnown = true;
+      let directoryFiles = 0;
+      let directoryFolders = 0;
+      const errorsAtStart = errorCount;
+      const skippedAtStart = skipped;
 
       try {
         for await (const entry of this.fileSystem.openDirectory(directoryPath)) {
@@ -152,6 +162,8 @@ export class DiskScanner {
             folders += 1;
             const child = await scanDirectory(itemPath, depth + 1);
             directoryLogicalBytes += child.logicalBytes;
+            directoryFiles += child.files;
+            directoryFolders += child.folders + 1;
             if (child.occupiedBytes === 'unknown') occupiedKnown = false;
             else directoryOccupiedBytes += child.occupiedBytes;
             top.add({
@@ -162,6 +174,9 @@ export class DiskScanner {
               occupiedBytes: child.occupiedBytes,
               availability: 'LOCAL',
               percentage: 'unknown',
+              files: child.files,
+              folders: child.folders,
+              complete: child.complete,
             });
           } else if (entry.isFile()) {
             try {
@@ -169,6 +184,7 @@ export class DiskScanner {
               files += 1;
               logicalBytes += stat.size;
               directoryLogicalBytes += stat.size;
+              directoryFiles += 1;
               if (stat.availability === 'CLOUD_ONLY') cloudOnlyFiles += 1;
               if (stat.occupiedBytes === 'unknown') occupiedKnown = false;
               else directoryOccupiedBytes += stat.occupiedBytes;
@@ -180,6 +196,9 @@ export class DiskScanner {
                 occupiedBytes: stat.occupiedBytes,
                 availability: stat.availability,
                 percentage: 'unknown',
+                files: 1,
+                folders: 0,
+                complete: true,
               });
             } catch (error) {
               recordError(error, itemPath);
@@ -189,19 +208,30 @@ export class DiskScanner {
           }
 
           emitProgress();
+          if (depth === 0) {
+            const previewComplete = false;
+            rootPreview = {
+              path: directoryPath,
+              analyzedBytes: directoryLogicalBytes,
+              criticalPoints: top.values(directoryLogicalBytes, previewComplete),
+              complete: previewComplete,
+            };
+            firstInsightMs ??= Math.round(performance.now() - startedAt);
+          }
           if (cancelled) break;
         }
       } catch (error) {
         recordError(error, directoryPath);
       }
 
-      const criticalPoints = top.values(directoryLogicalBytes);
+      const directoryComplete = !cancelled && errorCount === errorsAtStart && skipped === skippedAtStart;
+      const criticalPoints = top.values(directoryLogicalBytes, directoryComplete);
       if (depth <= maxNavigationDepth) {
         const value: DirectoryAggregation = {
           path: directoryPath,
           analyzedBytes: directoryLogicalBytes,
           criticalPoints,
-          complete: !cancelled,
+          complete: directoryComplete,
         };
         if (aggregationRecords.length < maxAggregations) {
           aggregationRecords.push({ depth, value });
@@ -217,6 +247,9 @@ export class DiskScanner {
       return {
         logicalBytes: directoryLogicalBytes,
         occupiedBytes: occupiedKnown ? directoryOccupiedBytes : 'unknown',
+        files: directoryFiles,
+        folders: directoryFolders,
+        complete: directoryComplete,
       };
     };
 
@@ -242,7 +275,7 @@ export class DiskScanner {
       errors,
       skippedItems,
       status,
-      complete: status === 'COMPLETED',
+      complete: rootAggregation?.complete ?? false,
       cancelled,
     };
   }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ScanProgress, ScanResult, VolumeInfo } from '../shared/contracts';
+import { createDiagnosis } from '../disk/critical-point-finder';
+import type { DirectoryAggregation, HotspotCriticality, ScanProgress, ScanResult, VolumeInfo } from '../shared/contracts';
 
 type ViewState = 'idle' | 'scanning' | 'complete' | 'cancelled' | 'error';
 
@@ -14,11 +15,20 @@ const formatKnownBytes = (bytes: number | 'unknown') => bytes === 'unknown' ? 'D
 const formatDuration = (milliseconds: number) =>
   milliseconds < 1000 ? `${milliseconds} ms` : `${(milliseconds / 1000).toFixed(1)} s`;
 
+const criticalityLabels: Record<HotspotCriticality, string> = {
+  NORMAL: 'Normal', RELEVANT: 'Relevante', HIGH_CONSUMPTION: 'Alto consumo',
+  DOMINANT: 'Dominante', UNDETERMINED: 'Análise parcial',
+};
+
+const samePath = (left: string, right: string) => left.replace(/[\\/]$/, '').toLocaleLowerCase() === right.replace(/[\\/]$/, '').toLocaleLowerCase();
+
 export function App() {
   const [state, setState] = useState<ViewState>('idle');
   const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [exploredPath, setExploredPath] = useState<string | null>(null);
+  const [aggregations, setAggregations] = useState<DirectoryAggregation[]>([]);
+  const [rescansAvoided, setRescansAvoided] = useState(0);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,9 +38,13 @@ export function App() {
     void window.ncl.listVolumes().then(setVolumes).catch(() => setVolumes([]));
   }, []);
 
-  const scan = async (rootPath: string) => {
+  const scan = async (rootPath: string, resetSession = true) => {
     setError(null);
-    setSelectedPath(rootPath);
+    if (resetSession) {
+      setSelectedPath(rootPath);
+      setAggregations([]);
+      setRescansAvoided(0);
+    }
     setExploredPath(rootPath);
     setResult(null);
     setProgress({
@@ -49,6 +63,21 @@ export function App() {
     try {
       const scanResult = await window.ncl.startScan(rootPath);
       setResult(scanResult);
+      const rootAggregation: DirectoryAggregation = {
+        path: scanResult.rootPath,
+        analyzedBytes: scanResult.metrics.logicalBytes,
+        criticalPoints: scanResult.criticalPoints,
+        complete: scanResult.complete,
+      };
+      setAggregations((current) => {
+        const merged = [...current];
+        for (const next of [rootAggregation, ...scanResult.directoryAggregations]) {
+          const existing = merged.findIndex((item) => samePath(item.path, next.path));
+          if (existing >= 0) merged[existing] = next;
+          else merged.push(next);
+        }
+        return merged;
+      });
       setState(scanResult.status === 'CANCELLED' ? 'cancelled' : 'complete');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -58,7 +87,7 @@ export function App() {
 
   const chooseAndScan = async () => {
     const rootPath = await window.ncl.selectFolder();
-    if (rootPath) await scan(rootPath);
+    if (rootPath) await scan(rootPath, true);
   };
 
   const cancel = async () => {
@@ -66,11 +95,25 @@ export function App() {
   };
 
   const metrics = result?.metrics ?? progress;
-  const aggregation = useMemo(
-    () => result?.directoryAggregations.find((item) => item.path === exploredPath),
-    [result, exploredPath],
+  const aggregation = useMemo(() => {
+    const cached = aggregations.find((item) => exploredPath && samePath(item.path, exploredPath));
+    if (cached) return cached;
+    if (progress?.insight && exploredPath && samePath(progress.insight.path, exploredPath)) return progress.insight;
+    return undefined;
+  }, [aggregations, exploredPath, progress]);
+  const diagnosis = useMemo(
+    () => createDiagnosis(selectedPath ?? exploredPath ?? '', aggregation, state === 'cancelled' ? 'CANCELLED' : 'COMPLETED'),
+    [selectedPath, exploredPath, aggregation, state],
   );
-  const visiblePoints = aggregation?.criticalPoints ?? result?.criticalPoints ?? [];
+
+  const explore = async (targetPath: string) => {
+    if (aggregations.some((item) => samePath(item.path, targetPath))) {
+      setRescansAvoided((count) => count + 1);
+      setExploredPath(targetPath);
+      return;
+    }
+    await scan(targetPath, false);
+  };
 
   return (
     <main className="shell">
@@ -95,7 +138,7 @@ export function App() {
                     <small>{volume.filesystem} · {volume.medium === 'UNKNOWN' ? 'Meio não identificado' : volume.medium}</small>
                   </div>
                   <p><strong>{formatKnownBytes(volume.metrics.usedBytes)}</strong> usados de {formatKnownBytes(volume.metrics.capacityBytes)}<br />{formatKnownBytes(volume.metrics.freeBytes)} livres</p>
-                  <button type="button" onClick={() => void scan(volume.mountPoint)}>Analisar</button>
+                  <button type="button" onClick={() => void scan(volume.mountPoint, true)}>Analisar</button>
                 </article>
               ))}
             </div>
@@ -137,41 +180,53 @@ export function App() {
             <div className="scan-status">
               <div className="scan-line"><span /><span /><span /></div>
               <p>Leitura incremental em processo dedicado. A interface continua disponível.</p>
+              {progress?.timeToFirstInsightMs !== undefined && <p>Primeiro resultado útil em {formatDuration(progress.timeToFirstInsightMs)}.</p>}
               <button className="secondary" type="button" onClick={() => void cancel()}>Cancelar análise</button>
             </div>
           )}
 
-          {(state === 'complete' || state === 'cancelled') && result && (
+          {((state === 'complete' || state === 'cancelled') || diagnosis.hotspots.length > 0) && (
             <div className="results">
               <div className="results-heading">
                 <div>
-                  <h3>Principais pontos de consumo</h3>
-                  <p>{exploredPath} · percentual dos bytes lógicos analisados neste nível</p>
+                  <h3>Pontos de maior consumo</h3>
+                  <p>{diagnosis.targetPath}</p>
                 </div>
-                {state === 'cancelled' && <span className="warning">Resultado parcial e incompleto</span>}
+                {diagnosis.completeness === 'PARTIAL' && <span className="warning">Análise parcial<small>Resultado parcial e incompleto</small></span>}
               </div>
-              {exploredPath !== result.rootPath && (
-                <button className="secondary compact" type="button" onClick={() => setExploredPath(result.rootPath)}>Voltar ao início</button>
+              <nav className="breadcrumbs" aria-label="Caminho do diagnóstico">
+                {diagnosis.breadcrumbs.map((crumb, index) => (
+                  <span key={crumb.path}>{index > 0 && ' › '}<button type="button" onClick={() => void explore(crumb.path)}>{crumb.name}</button></span>
+                ))}
+              </nav>
+              {diagnosis.breadcrumbs.length > 1 && (
+                <div className="navigation-actions">
+                  <button className="secondary compact" type="button" onClick={() => void explore(diagnosis.breadcrumbs.at(-2)?.path ?? selectedPath ?? '')}>Voltar</button>
+                  <button className="secondary compact" type="button" onClick={() => selectedPath && void explore(selectedPath)}>Retornar ao target inicial</button>
+                </div>
               )}
-              {visiblePoints.length === 0 ? (
+              {diagnosis.hotspots.length === 0 ? (
                 <p className="empty">Nenhum item analisado neste nível.</p>
               ) : (
                 <ol className="points">
-                  {visiblePoints.map((point, index) => {
-                    const canExplore = point.kind === 'folder' && result.directoryAggregations.some((item) => item.path === point.path);
+                  {diagnosis.hotspots.map((point, index) => {
                     return (
                       <li key={point.path}>
                         <span className="rank">{index + 1}</span>
-                        <span className="point-name" title={point.path}>{point.name}<small>{point.kind === 'folder' ? 'Pasta' : point.availability === 'CLOUD_ONLY' ? 'Arquivo cloud-only' : 'Arquivo'}</small></span>
+                        <span className="point-name" title={point.path}>{point.name}<small>{point.kind === 'folder' ? 'Pasta' : 'Arquivo'} · {criticalityLabels[point.criticality]}{point.systemContext !== 'NONE' ? ' · Pasta do sistema — alterações futuras exigirão cuidado' : ''}</small><small>Por que aparece: {point.evidence[0]}</small></span>
                         <strong>{formatBytes(point.logicalBytes)}{point.percentage === 'unknown' ? '' : ` · ${point.percentage.toLocaleString('pt-BR')}%`}</strong>
-                        {canExplore && <button className="link-button" type="button" onClick={() => setExploredPath(point.path)}>Explorar</button>}
+                        {point.kind === 'folder' && <button className="link-button" type="button" onClick={() => void explore(point.path)}>Explorar</button>}
                       </li>
                     );
                   })}
                 </ol>
               )}
+              {diagnosis.principal && diagnosis.completeness === 'COMPLETE' && (
+                <aside className="principal-insight"><span>Principal concentração encontrada</span><strong>{diagnosis.principal.path}</strong><p>{formatBytes(diagnosis.principal.logicalBytes)}{diagnosis.principal.percentage === 'unknown' ? '' : ` · ${diagnosis.principal.percentage.toLocaleString('pt-BR')}% do armazenamento analisado neste nível.`}</p></aside>
+              )}
+              <p className="session-stats">Reanálises evitadas nesta sessão: {rescansAvoided.toLocaleString('pt-BR')}</p>
               <p className="safety-note">Somente análise. Nenhum arquivo foi alterado, movido, hidratado deliberadamente ou removido.</p>
-              <button type="button" onClick={() => selectedPath && void scan(selectedPath)}>Analisar novamente</button>{' '}
+              {state !== 'scanning' && <><button type="button" onClick={() => selectedPath && void scan(selectedPath, true)}>Analisar novamente</button>{' '}</>}
               <button className="secondary" type="button" onClick={() => void chooseAndScan()}>Analisar outra pasta</button>
             </div>
           )}

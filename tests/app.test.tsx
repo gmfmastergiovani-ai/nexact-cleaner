@@ -62,4 +62,33 @@ describe('NCL shell', () => {
     expect(await screen.findByText('Análise cancelada')).toBeInTheDocument();
     expect(screen.getByText('Resultado parcial e incompleto')).toBeInTheDocument();
   });
+
+  it('drills down with breadcrumbs and reuses a known aggregation', async () => {
+    vi.mocked(window.ncl.startScan).mockResolvedValue({
+      rootPath: 'C:\\Demo',
+      metrics: { files: 2, folders: 2, logicalBytes: 100, durationMs: 10, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
+      criticalPoints: [{ name: 'Data', path: 'C:\\Demo\\Data', kind: 'folder', logicalBytes: 100, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 100, files: 2, folders: 1, complete: true }],
+      directoryAggregations: [{
+        path: 'C:\\Demo\\Data', analyzedBytes: 100, complete: true,
+        criticalPoints: [{ name: 'archive.vhdx', path: 'C:\\Demo\\Data\\archive.vhdx', kind: 'file', logicalBytes: 75, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 75, files: 1, folders: 0, complete: true }],
+      }],
+      errors: [], skippedItems: [], status: 'COMPLETED', complete: true, cancelled: false,
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
+    await screen.findByText('Análise concluída');
+    fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
+    expect(await screen.findByText('archive.vhdx')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Caminho do diagnóstico' })).toHaveTextContent('Demo › Data');
+    expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Reanálises evitadas nesta sessão: 1/)).toBeInTheDocument();
+  });
+
+  it('scans a drill-down target only when its aggregation is not known', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
+    await screen.findByText('Análise concluída');
+    fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
+    await waitFor(() => expect(window.ncl.startScan).toHaveBeenNthCalledWith(2, 'C:\\Demo\\Data'));
+  });
 });

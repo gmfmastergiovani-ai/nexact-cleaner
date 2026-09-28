@@ -48,10 +48,15 @@ button { border: 0; border-radius: 10px; padding: 12px 16px; background: #44d3c3
 .secondary { color: #b8cadd; background: transparent; border: 1px solid #39536b; }
 .results-heading { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
 .results h3 { margin: 0; font-size: 20px; }.results-heading p { margin: 6px 0 0; font-size: 13px; }
-.warning { color: #f3c778; font-size: 12px; }
+.warning { color: #f3c778; font-size: 12px; }.warning small { display: block; margin-top: 3px; }
+.breadcrumbs { margin: 18px 0 6px; color: #607b94; }
+.breadcrumbs button { padding: 0; border: 0; background: transparent; color: #7de5d8; font-size: 13px; }
+.navigation-actions { display: flex; gap: 8px; }
 .points { list-style: none; padding: 0; margin: 22px 0; }
 .points li { display: grid; grid-template-columns: 28px 1fr auto auto; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #1d3348; }
-.rank { color: #5ddacc; font-weight: 800; }.point-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.point-name small { display: block; color: #6f879f; margin-top: 3px; }
+.rank { color: #5ddacc; font-weight: 800; }.point-name { overflow: hidden; text-overflow: ellipsis; }.point-name small { display: block; color: #6f879f; margin-top: 4px; line-height: 1.35; }
 .points strong { font-variant-numeric: tabular-nums; }.safety-note, .empty { color: #8ea5bc; font-size: 13px; }.error { color: #ff9a9a; }
 .link-button { padding: 6px 8px; border: 0; background: transparent; color: #54dece; font-size: 12px; }.compact { padding: 7px 10px; margin-top: 16px; }
+.principal-insight { margin: 24px 0 12px; padding: 18px; border-left: 3px solid #44d3c3; border-radius: 8px; background: #10273a; }
+.principal-insight span, .principal-insight strong { display: block; }.principal-insight span { color: #7de5d8; font-size: 12px; }.principal-insight strong { margin-top: 7px; overflow-wrap: anywhere; }.principal-insight p, .session-stats { color: #8ea5bc; font-size: 13px; }
 @media (max-width: 720px) { .module-grid { grid-template-columns: 1fr; }.volume-card { grid-template-columns: 1fr; }.metrics { grid-template-columns: repeat(2, 1fr); }.points li { grid-template-columns: 28px 1fr auto; }.link-button { grid-column: 2; justify-self: start; }.shell { width: min(100% - 28px, 940px); }.local-badge { display: none; } }
