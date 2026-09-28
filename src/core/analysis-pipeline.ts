@@ -1,6 +1,6 @@
 import type {
-  CleanupOperation,
-  CleanupResult,
+  ActionOperation,
+  ActionResult,
   Finding,
   Recommendation,
 } from '../shared/contracts.js';
@@ -14,11 +14,11 @@ export interface RecommendationPolicy {
 }
 
 /**
- * NCL-00 deliberately exposes preview-only actions. There is no delete port,
- * filesystem mutation dependency, or permanent-clean implementation.
+ * The foundation deliberately exposes preview-only actions. There is no
+ * mutation port or operational implementation for any action kind.
  */
 export class PreviewOnlyActionExecutor {
-  execute(operation: CleanupOperation, recommendation: Recommendation): CleanupResult {
+  execute(operation: ActionOperation, recommendation: Recommendation): ActionResult {
     if (operation.recommendationId !== recommendation.id) {
       throw new Error('Operation and recommendation do not match');
     }
@@ -26,9 +26,10 @@ export class PreviewOnlyActionExecutor {
     return {
       operationId: operation.id,
       status: 'NOT_EXECUTED',
-      deletedItems: 0,
+      affectedItems: 0,
       reclaimedBytes: 0,
-      reason: 'NCL-00 supports analysis and review only; destructive cleanup is disabled.',
+      movedBytes: 0,
+      reason: 'The foundation supports analysis and review only; operational actions are disabled.',
     };
   }
 }

@@ -2,7 +2,7 @@
 
 ## Postura do marco
 
-O NCL-00 é estritamente de leitura. Não há API de delete, recycle bin, escrita em arquivo, alteração de Registro ou configuração do Windows. O executor de ações aceita exclusivamente `PREVIEW_ONLY` e sempre retorna `NOT_EXECUTED` com zero itens removidos.
+O NCL-00/NCL-00R é estritamente de leitura. Não há API de delete, move, archive, escrita em arquivo, recycle bin, alteração de Registro ou configuração do Windows. O executor genérico aceita exclusivamente `PREVIEW_ONLY` e sempre retorna `NOT_EXECUTED` com zero itens afetados, movidos ou removidos.
 
 ## Controles
 

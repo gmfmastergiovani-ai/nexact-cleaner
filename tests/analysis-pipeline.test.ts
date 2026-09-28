@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PreviewOnlyActionExecutor } from '../src/core/analysis-pipeline';
-import type { CleanupOperation, Finding, Recommendation } from '../src/shared/contracts';
+import type { ActionOperation, Finding, Recommendation } from '../src/shared/contracts';
 
 describe('Finding → Recommendation → Action boundary', () => {
   const finding: Finding = {
@@ -14,11 +14,14 @@ describe('Finding → Recommendation → Action boundary', () => {
   };
   const recommendation: Recommendation = {
     id: 'recommendation-1', findingId: finding.id,
-    candidate: { findingId: finding.id, reclaimableBytes: 'unknown', risk: 'UNKNOWN' },
-    rationale: 'Insufficient evidence for cleanup.', requiresReview: true,
+    candidate: {
+      findingId: finding.id, potentialBenefitBytes: 'unknown', reclaimableBytes: 'unknown', risk: 'UNKNOWN',
+    },
+    supportedActions: ['CLEAN', 'MOVE', 'ARCHIVE', 'IGNORE'],
+    rationale: 'Insufficient evidence for an operational action.', requiresReview: true,
   };
-  const operation: CleanupOperation = {
-    id: 'operation-1', recommendationId: recommendation.id, mode: 'PREVIEW_ONLY',
+  const operation: ActionOperation = {
+    id: 'operation-1', recommendationId: recommendation.id, kind: 'MOVE', mode: 'PREVIEW_ONLY',
   };
 
   it('keeps domain stages as separate contracts', () => {
@@ -26,8 +29,8 @@ describe('Finding → Recommendation → Action boundary', () => {
     expect(operation.recommendationId).toBe(recommendation.id);
   });
 
-  it('cannot perform a real deletion in NCL-00', () => {
+  it('cannot perform a real storage mutation in the foundation', () => {
     const result = new PreviewOnlyActionExecutor().execute(operation, recommendation);
-    expect(result).toMatchObject({ status: 'NOT_EXECUTED', deletedItems: 0, reclaimedBytes: 0 });
+    expect(result).toMatchObject({ status: 'NOT_EXECUTED', affectedItems: 0, reclaimedBytes: 0, movedBytes: 0 });
   });
 });

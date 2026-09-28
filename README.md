@@ -1,6 +1,6 @@
-# NEXACT Cleaner
+# NCL — Storage Manager Foundation
 
-Fundação NCL-00 do aplicativo desktop local-first para análise de armazenamento.
+Fundação local-first de um gerenciador de armazenamento. `NEXACT Cleaner` continua temporariamente como nome do executável e da UI até a definição do branding comercial.
 
 ## Desenvolvimento
 

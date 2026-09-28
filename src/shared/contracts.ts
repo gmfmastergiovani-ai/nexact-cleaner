@@ -15,6 +15,45 @@ export type StorageCategory = (typeof storageCategories)[number];
 export type RiskLevel = 'LOW' | 'REVIEW' | 'HIGH' | 'UNKNOWN';
 export type KnownOrUnknown = number | 'unknown';
 export type StorageItemKind = 'volume' | 'folder' | 'file';
+export type StorageTargetKind =
+  | 'VOLUME'
+  | 'FOLDER'
+  | 'REMOVABLE'
+  | 'SYNCED_LOCAL'
+  | 'NETWORK'
+  | 'CLOUD';
+export type StorageMedium = 'SSD' | 'HDD' | 'FLASH' | 'NETWORK' | 'CLOUD' | 'UNKNOWN';
+
+export const storageActionKinds = [
+  'OPTIMIZE',
+  'CLEAN',
+  'MOVE',
+  'ARCHIVE',
+  'REORGANIZE',
+  'IGNORE',
+  'PROTECT',
+] as const;
+
+export type StorageActionKind = (typeof storageActionKinds)[number];
+
+/** A discoverable or user-selected boundary that can be inventoried later. */
+export interface StorageTarget {
+  id: string;
+  displayName: string;
+  kind: StorageTargetKind;
+  medium: StorageMedium;
+  location: string | null;
+  availability: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';
+}
+
+/** Capacity and analysis measurements stay distinct and may be unavailable. */
+export interface StorageMetrics {
+  capacityBytes: KnownOrUnknown;
+  usedBytes: KnownOrUnknown;
+  freeBytes: KnownOrUnknown;
+  analyzedBytes: number;
+  reclaimableBytes: KnownOrUnknown;
+}
 
 export interface StorageItem {
   id: string;
@@ -83,8 +122,9 @@ export interface Finding {
   createdAt: string;
 }
 
-export interface CleanupCandidate {
+export interface OptimizationCandidate {
   findingId: string;
+  potentialBenefitBytes: KnownOrUnknown;
   reclaimableBytes: KnownOrUnknown;
   risk: RiskLevel;
 }
@@ -92,22 +132,25 @@ export interface CleanupCandidate {
 export interface Recommendation {
   id: string;
   findingId: string;
-  candidate: CleanupCandidate;
+  candidate: OptimizationCandidate;
+  supportedActions: readonly StorageActionKind[];
   rationale: string;
   requiresReview: true;
 }
 
-export interface CleanupOperation {
+export interface ActionOperation {
   id: string;
   recommendationId: string;
+  kind: StorageActionKind;
   mode: 'PREVIEW_ONLY';
 }
 
-export interface CleanupResult {
+export interface ActionResult {
   operationId: string;
   status: 'NOT_EXECUTED';
-  deletedItems: 0;
+  affectedItems: 0;
   reclaimedBytes: 0;
+  movedBytes: 0;
   reason: string;
 }
 

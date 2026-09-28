@@ -2,7 +2,7 @@
   "name": "nexact-cleaner",
   "version": "0.1.0",
   "private": true,
-  "description": "NEXACT Cleaner — local-first desktop storage analysis",
+  "description": "NCL — local-first desktop storage management foundation",
   "type": "module",
   "main": "dist-electron/main/main.js",
   "scripts": {

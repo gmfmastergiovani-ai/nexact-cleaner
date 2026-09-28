@@ -1,0 +1,32 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { storageActionKinds, type StorageMetrics, type StorageTarget } from '../src/shared/contracts';
+
+describe('storage-manager architecture', () => {
+  it('models storage targets and capacity separately from analysis', () => {
+    const target: StorageTarget = {
+      id: 'target-1', displayName: 'Selected folder', kind: 'FOLDER', medium: 'UNKNOWN',
+      location: 'C:\\Data', availability: 'AVAILABLE',
+    };
+    const metrics: StorageMetrics = {
+      capacityBytes: 'unknown', usedBytes: 'unknown', freeBytes: 'unknown',
+      analyzedBytes: 1024, reclaimableBytes: 'unknown',
+    };
+
+    expect(target.kind).toBe('FOLDER');
+    expect(metrics).toMatchObject({ analyzedBytes: 1024, reclaimableBytes: 'unknown' });
+  });
+
+  it('keeps actions open to optimize, organize, protect, and clean', () => {
+    expect(storageActionKinds).toEqual([
+      'OPTIMIZE', 'CLEAN', 'MOVE', 'ARCHIVE', 'REORGANIZE', 'IGNORE', 'PROTECT',
+    ]);
+  });
+
+  it('keeps Core independent from cleaner-specific contracts and modules', async () => {
+    const coreSource = await readFile(path.join(process.cwd(), 'src/core/analysis-pipeline.ts'), 'utf8');
+    expect(coreSource).not.toMatch(/CleanupCandidate|CleanupOperation|CleanupResult/);
+    expect(coreSource).not.toMatch(/from\s+['"].*clean/i);
+  });
+});
