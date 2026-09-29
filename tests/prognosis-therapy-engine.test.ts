@@ -7,6 +7,7 @@ import type { ExecutableMetadataProvider } from '../src/storage/inspection/windo
 import { RecognitionEngine } from '../src/storage/recognition/recognition-engine';
 import { PrognosisTherapyEngine } from '../src/storage/therapy/prognosis-therapy-engine';
 import { therapyRegistry, validateTherapyRegistry } from '../src/storage/therapy/therapy-registry';
+import { officialKnowledgeLibrary } from '../src/storage/official-knowledge/official-knowledge-library';
 
 const metadataProvider: ExecutableMetadataProvider = {
   inspect: vi.fn().mockResolvedValue({ attributes: ['Archive'], productName: 'unknown', companyName: 'unknown', description: 'unknown', fileVersion: 'unknown', productVersion: 'unknown', copyright: 'unknown', signatureStatus: 'NOT_APPLICABLE', signer: 'unknown', metadataMs: 0, signatureMs: 0 }),
@@ -128,6 +129,20 @@ describe('negative safety gates', () => {
 });
 
 describe('no execution coupling and performance', () => {
+  it('adds official provenance without allowing web evidence to choose or change therapy', async () => {
+    const inspection = await inspectAndRecognize('C:\\Users\\Ana\\.android\\avd\\Pixel.avd\\userdata-qemu.img.qcow2', 'DISK_IMAGES');
+    const withoutOfficial = therapyEngine.evaluate(inspection);
+    const officialKnowledge = officialKnowledgeLibrary.get(inspection.recognition!.knowledgeId as string)!;
+    const withOfficial = therapyEngine.evaluate({ ...inspection, officialKnowledge });
+    expect(withOfficial.therapy.recommendation).toBe(withoutOfficial.therapy.recommendation);
+    expect(withOfficial.therapy.preferredMethod).toBe(withoutOfficial.therapy.preferredMethod);
+    expect(withOfficial.therapy.directDeleteSafety).toBe(withoutOfficial.therapy.directDeleteSafety);
+    expect(withOfficial.therapy.provenance).toMatchObject({ officialKnowledgeId: officialKnowledge.id, officialKnowledgeVersion: 1, officialStatus: 'VERIFIED' });
+    expect(withOfficial.therapy.evidence.map((item) => item.type)).toContain('OFFICIAL_CLAIM');
+    expect(withOfficial.therapy.evidence.map((item) => item.type)).toContain('OFFICIAL_SOURCE');
+    expect(withoutOfficial.therapy.provenance.officialStatus).toBe('UNMAPPED');
+  });
+
   it('operates only on existing inspection/recognition and records small local timing', async () => {
     const inspection = await inspectAndRecognize('C:\\Users\\Ana\\.android\\avd\\Pixel.avd\\userdata-qemu.img.qcow2', 'DISK_IMAGES');
     statFile.mockClear();

@@ -29,7 +29,27 @@ function auditEvidence(inspection: FileInspection, rule?: TherapyRule, overrideI
   }
   evidence.push({ type: 'CONTEXT', code: `LOCATION_${inspection.context.primary}`, detail: inspection.context.label });
   evidence.push({ type: 'CONFIDENCE', code: `RECOGNITION_${recognition?.confidence ?? 'UNKNOWN'}`, detail: `Confiança de reconhecimento: ${recognition?.confidence ?? 'UNKNOWN'}.` });
+  if (inspection.officialKnowledge) {
+    for (const claim of inspection.officialKnowledge.claims) {
+      evidence.push({ type: 'OFFICIAL_CLAIM', code: claim.id, detail: `${claim.status}: ${claim.statement}` });
+    }
+    for (const source of inspection.officialKnowledge.sources) {
+      evidence.push({ type: 'OFFICIAL_SOURCE', code: source.id, detail: `${source.vendor}: ${source.title}` });
+    }
+  }
   return evidence;
+}
+
+function provenance(inspection: FileInspection): Therapy['provenance'] {
+  const official = inspection.officialKnowledge;
+  return {
+    builtInKnowledge: true,
+    officialKnowledgeId: official?.id ?? 'none',
+    officialKnowledgeVersion: official?.version ?? 'unknown',
+    officialStatus: official?.status ?? 'UNMAPPED',
+    claimIds: official?.claims.map((claim) => claim.id) ?? [],
+    sourceIds: official?.sources.map((source) => source.id) ?? [],
+  };
 }
 
 function conservativeResult(inspection: FileInspection, started: number, registryMatchingMs: number, reason: string): PrognosisTherapyResult {
@@ -48,6 +68,7 @@ function conservativeResult(inspection: FileInspection, started: number, registr
       expectedBenefit: { kind: inspection.metadata.logicalSize === 'unknown' ? 'UNKNOWN' : 'SPACE_INVOLVED', bytes: inspection.metadata.logicalSize, description: inspection.metadata.logicalSize === 'unknown' ? 'Espaço envolvido desconhecido.' : 'Tamanho do arquivo envolvido; não representa espaço recuperável confirmado.' },
       reversibility: 'UNKNOWN', confidence: 'UNKNOWN', automationEligibility: 'NOT_AUTOMATABLE',
       directDeleteSafety: 'DIRECT_DELETE_UNKNOWN', requiresUserIntent: true, evidence, ruleId: 'none', ruleVersion: 'unknown',
+      provenance: provenance(inspection),
     },
     performance: { registryMatchingMs, contextOverrideMs: 0, totalMs: Math.round((performance.now() - started) * 1_000) / 1_000 },
     execution: 'NOT_EXECUTED',
@@ -106,6 +127,7 @@ export class PrognosisTherapyEngine {
     const prognosis: Prognosis = { ...prognosisTemplate, confidence, evidence };
     const therapy: Therapy = {
       ...therapyTemplate, expectedBenefit, confidence, evidence, ruleId: rule.id, ruleVersion: rule.version,
+      provenance: provenance(inspection),
     };
     return {
       prognosis, therapy,
@@ -114,4 +136,3 @@ export class PrognosisTherapyEngine {
     };
   }
 }
-

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/renderer/App';
 import type { CleanupProgress, FileInspection, NclApi, ScanResult, StorageAnalysis } from '../src/shared/contracts';
+import { officialKnowledgeLibrary } from '../src/storage/official-knowledge/official-knowledge-library';
 
 const analysis: StorageAnalysis = {
   targetPath: 'C:\\Demo', logicalBytes: 800_000_000, files: 4, completeness: 'COMPLETE', timeToFirstAnalysisMs: 2, extensionCount: 3,
@@ -46,7 +47,7 @@ const inspectionResult: FileInspection = {
   },
   guidance: {
     prognosis: { status: 'CONDITIONAL', impactLevel: 'MODERATE', confidence: 'HIGH', consequences: ['A remoção pode impedir que a aplicação carregue este bundle.'], recoverability: ['RECREATABLE_WITH_TOOL'], dependencies: ['Aplicação web'], warnings: [], evidence: [{ type: 'THERAPY_RULE', code: 'therapy.bundle', detail: 'Regra de teste.' }], unknowns: [] },
-    therapy: { recommendation: 'REVIEW', preferredMethod: 'MANUAL_REVIEW', alternatives: ['KEEP'], prerequisites: ['Confirme se a aplicação ainda usa este bundle.'], warnings: ['Não remover automaticamente.'], expectedBenefit: { kind: 'SPACE_INVOLVED', bytes: 500_000_000, description: 'Tamanho envolvido; não é recuperação garantida.' }, reversibility: 'TOOL_DEPENDENT', confidence: 'HIGH', automationEligibility: 'GUIDANCE_ONLY', directDeleteSafety: 'DIRECT_DELETE_NOT_RECOMMENDED', requiresUserIntent: true, evidence: [{ type: 'THERAPY_RULE', code: 'therapy.bundle', detail: 'Regra de teste.' }], ruleId: 'therapy.bundle', ruleVersion: 1 },
+    therapy: { recommendation: 'REVIEW', preferredMethod: 'MANUAL_REVIEW', alternatives: ['KEEP'], prerequisites: ['Confirme se a aplicação ainda usa este bundle.'], warnings: ['Não remover automaticamente.'], expectedBenefit: { kind: 'SPACE_INVOLVED', bytes: 500_000_000, description: 'Tamanho envolvido; não é recuperação garantida.' }, reversibility: 'TOOL_DEPENDENT', confidence: 'HIGH', automationEligibility: 'GUIDANCE_ONLY', directDeleteSafety: 'DIRECT_DELETE_NOT_RECOMMENDED', requiresUserIntent: true, evidence: [{ type: 'THERAPY_RULE', code: 'therapy.bundle', detail: 'Regra de teste.' }], ruleId: 'therapy.bundle', ruleVersion: 1, provenance: { builtInKnowledge: true, officialKnowledgeId: 'none', officialKnowledgeVersion: 'unknown', officialStatus: 'UNMAPPED', claimIds: [], sourceIds: [] } },
     performance: { registryMatchingMs: 0.1, contextOverrideMs: 0, totalMs: 0.2 }, execution: 'NOT_EXECUTED',
   },
 };
@@ -64,6 +65,9 @@ describe('NEXACT Storage desktop UI', () => {
       cancelCleanup: vi.fn().mockResolvedValue(true),
       onCleanupProgress: vi.fn().mockImplementation((listener: (progress: CleanupProgress) => void) => { progressListener = listener; return () => undefined; }),
       inspectFile: vi.fn().mockRejectedValue(new Error('Inspection not configured in this test')),
+      researchOfficialKnowledge: vi.fn().mockRejectedValue(new Error('Research not configured in this test')),
+      cancelOfficialResearch: vi.fn().mockResolvedValue(true),
+      openOfficialSource: vi.fn().mockResolvedValue(true),
     } satisfies NclApi;
   });
 
@@ -164,10 +168,38 @@ describe('NEXACT Storage desktop UI', () => {
     expect(screen.getByText('Não recomendada')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /executar terapia/i })).not.toBeInTheDocument();
     expect(screen.getByText('LOCATION DEVELOPMENT')).toBeInTheDocument();
-    expect(screen.getByText('Ainda não há recomendação de exclusão.')).toBeInTheDocument();
-    expect(screen.getByText(/Toda a inspeção permaneceu local/)).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma ação foi executada.')).toBeInTheDocument();
+    expect(screen.getByText(/nunca acionam limpeza/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows curated provenance and performs research only after an explicit privacy confirmation', async () => {
+    const officialKnowledge = officialKnowledgeLibrary.get('WSL_EXT4_VHDX')!;
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue({
+      ...inspectionResult,
+      recognition: { ...inspectionResult.recognition!, knowledgeId: 'WSL_EXT4_VHDX' },
+      officialKnowledge,
+    });
+    vi.mocked(window.ncl.researchOfficialKnowledge).mockResolvedValue({
+      researchId: 'research-1', knowledgeId: 'WSL_EXT4_VHDX', status: 'COMPLETE', queryTerms: ['Microsoft', 'WSL'],
+      startedAt: '2026-09-29T12:00:00Z', completedAt: '2026-09-29T12:00:01Z', errors: [], libraryUpdated: false,
+      observations: officialKnowledge.sources.map((source) => ({ sourceId: source.id, url: source.url, status: 'CONFIRMED' as const, matchedClaimIds: source.supportedClaimIds, detail: 'available' })),
+    });
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    await screen.findByText('Conhecimento oficial e proveniência');
+    expect(screen.getByText('Verificado em fonte oficial')).toBeInTheDocument();
+    expect(screen.getByText(/O WSL 2 armazena/)).toBeInTheDocument();
+    expect(window.ncl.researchOfficialKnowledge).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar fontes oficiais agora' }));
+    expect(screen.getByText(/Nenhum caminho, nome de usuário/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar pesquisa' }));
+    expect(await screen.findByText('Fontes oficiais acessíveis')).toBeInTheDocument();
+    expect(window.ncl.researchOfficialKnowledge).toHaveBeenCalledWith(expect.objectContaining({ knowledgeId: 'WSL_EXT4_VHDX' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Abrir fonte' })[0]);
+    expect(window.ncl.openOfficialSource).toHaveBeenCalledWith(officialKnowledge.sources[0].url);
   });
 
   it('groups optimization guidance and explains every recommendation', async () => {

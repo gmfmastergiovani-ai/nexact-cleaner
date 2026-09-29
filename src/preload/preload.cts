@@ -20,6 +20,9 @@ const api: NclApi = {
     return () => ipcRenderer.removeListener('ncl:cleanup-progress', handler);
   },
   inspectFile: (request: FileInspectionRequest) => ipcRenderer.invoke('ncl:inspect-file', request) as ReturnType<NclApi['inspectFile']>,
+  researchOfficialKnowledge: (request) => ipcRenderer.invoke('ncl:research-official-knowledge', request) as ReturnType<NclApi['researchOfficialKnowledge']>,
+  cancelOfficialResearch: () => ipcRenderer.invoke('ncl:cancel-official-research') as Promise<boolean>,
+  openOfficialSource: (url) => ipcRenderer.invoke('ncl:open-official-source', url) as Promise<boolean>,
 };
 
 contextBridge.exposeInMainWorld('ncl', api);

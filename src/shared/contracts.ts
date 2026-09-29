@@ -78,6 +78,11 @@ export type FileContextId =
   | 'UNKNOWN';
 export type SignatureStatus = 'VALID_SIGNED' | 'SIGNED_INVALID_OR_UNTRUSTED' | 'UNSIGNED' | 'UNKNOWN' | 'NOT_APPLICABLE';
 export type KnowledgeSource = 'NCL_BUILTIN_KNOWLEDGE' | 'OFFICIAL_DOCUMENTATION' | 'WEB_RESEARCH' | 'AI_ANALYSIS';
+export type OfficialKnowledgeStatus = 'VERIFIED' | 'PARTIALLY_VERIFIED' | 'STALE' | 'CONFLICTED' | 'UNAVAILABLE';
+export type OfficialClaimStatus = 'SUPPORTED' | 'PARTIALLY_SUPPORTED' | 'CONFLICTED' | 'UNSUPPORTED';
+export type OfficialSourceType = 'PRODUCT_DOCUMENTATION' | 'SUPPORT_ARTICLE' | 'TECHNICAL_GUIDE' | 'DOWNLOAD_CATALOG';
+export type OfficialSourceStatus = 'AVAILABLE' | 'STALE' | 'UNAVAILABLE' | 'REJECTED';
+export type OfficialResearchStatus = 'COMPLETE' | 'PARTIAL' | 'OFFLINE' | 'TIMEOUT' | 'CANCELLED' | 'FAILED' | 'UNAVAILABLE';
 export type KnowledgeCategory =
   | 'SYSTEM_COMPONENT'
   | 'APPLICATION_COMPONENT'
@@ -363,6 +368,67 @@ export interface KnowledgeEntry {
   unknowns: readonly string[];
 }
 
+export interface OfficialClaim {
+  id: string;
+  statement: string;
+  sourceIds: readonly string[];
+  status: OfficialClaimStatus;
+}
+
+export interface OfficialSourceProvenance {
+  id: string;
+  url: string;
+  domain: string;
+  vendor: string;
+  title: string;
+  type: OfficialSourceType;
+  consultedAt: string;
+  documentDate: string | 'unknown';
+  evidence: string;
+  supportedClaimIds: readonly string[];
+  status: OfficialSourceStatus;
+}
+
+export interface OfficialKnowledgeEntry {
+  id: string;
+  knowledgeId: string;
+  version: number;
+  vendor: string;
+  product: string;
+  topic: string;
+  claims: readonly OfficialClaim[];
+  sources: readonly OfficialSourceProvenance[];
+  verifiedAt: string;
+  reviewAfter: string;
+  status: OfficialKnowledgeStatus;
+  gaps: readonly string[];
+}
+
+export interface OfficialResearchRequest {
+  knowledgeId: string;
+  technicalTerms: readonly string[];
+}
+
+export interface OfficialResearchObservation {
+  sourceId: string;
+  url: string;
+  status: 'CONFIRMED' | 'NOT_CONFIRMED' | 'UNAVAILABLE';
+  matchedClaimIds: readonly string[];
+  detail: string;
+}
+
+export interface OfficialResearchResult {
+  researchId: string;
+  knowledgeId: string;
+  status: OfficialResearchStatus;
+  queryTerms: readonly string[];
+  startedAt: string;
+  completedAt: string;
+  observations: readonly OfficialResearchObservation[];
+  errors: readonly string[];
+  libraryUpdated: false;
+}
+
 export interface WeightedRecognitionEvidence {
   field: RecognitionField;
   hierarchy: EvidenceHierarchyLevel;
@@ -401,7 +467,7 @@ export interface RecognitionResult {
 }
 
 export interface TherapyAuditEvidence {
-  type: 'RECOGNITION_EVIDENCE' | 'THERAPY_RULE' | 'RULE_VERSION' | 'CONTEXT' | 'CONFIDENCE' | 'SAFETY_GUARD';
+  type: 'RECOGNITION_EVIDENCE' | 'THERAPY_RULE' | 'RULE_VERSION' | 'CONTEXT' | 'CONFIDENCE' | 'SAFETY_GUARD' | 'OFFICIAL_CLAIM' | 'OFFICIAL_SOURCE';
   code: string;
   detail: string;
 }
@@ -437,6 +503,14 @@ export interface Therapy {
   evidence: readonly TherapyAuditEvidence[];
   ruleId: string | 'none';
   ruleVersion: number | 'unknown';
+  provenance: {
+    builtInKnowledge: true;
+    officialKnowledgeId: string | 'none';
+    officialKnowledgeVersion: number | 'unknown';
+    officialStatus: OfficialKnowledgeStatus | 'UNMAPPED';
+    claimIds: readonly string[];
+    sourceIds: readonly string[];
+  };
 }
 
 export interface PrognosisTherapyResult {
@@ -465,12 +539,12 @@ export interface TherapyRule {
   contextConstraints: TherapyContextConstraint;
   minimumRecognitionEvidence: number;
   prognosis: Omit<Prognosis, 'confidence' | 'evidence'>;
-  therapy: Omit<Therapy, 'confidence' | 'evidence' | 'ruleId' | 'ruleVersion' | 'expectedBenefit'>;
+  therapy: Omit<Therapy, 'confidence' | 'evidence' | 'ruleId' | 'ruleVersion' | 'expectedBenefit' | 'provenance'>;
   overrides: readonly {
     id: string;
     constraints: TherapyContextConstraint;
     prognosis?: Partial<Omit<Prognosis, 'confidence' | 'evidence'>>;
-    therapy?: Partial<Omit<Therapy, 'confidence' | 'evidence' | 'ruleId' | 'ruleVersion' | 'expectedBenefit'>>;
+    therapy?: Partial<Omit<Therapy, 'confidence' | 'evidence' | 'ruleId' | 'ruleVersion' | 'expectedBenefit' | 'provenance'>>;
   }[];
 }
 
@@ -541,6 +615,7 @@ export interface FileInspection {
   recommendation: 'NOT_PROVIDED';
   recognition?: RecognitionResult;
   guidance?: PrognosisTherapyResult;
+  officialKnowledge?: OfficialKnowledgeEntry;
 }
 
 export interface CategoryAnalysis {
@@ -820,4 +895,7 @@ export interface NclApi {
   cancelCleanup(): Promise<boolean>;
   onCleanupProgress(listener: (progress: CleanupProgress) => void): () => void;
   inspectFile(request: FileInspectionRequest): Promise<FileInspection>;
+  researchOfficialKnowledge(request: OfficialResearchRequest): Promise<OfficialResearchResult>;
+  cancelOfficialResearch(): Promise<boolean>;
+  openOfficialSource(url: string): Promise<boolean>;
 }
