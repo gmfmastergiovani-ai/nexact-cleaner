@@ -2,15 +2,17 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ScanProgress, ScanResult, SimulationPlan } from '../shared/contracts.js';
+import type { FileInspectionRequest, ScanProgress, ScanResult, SimulationPlan } from '../shared/contracts.js';
 import { SafeCleanupExecutor } from '../storage/cleanup/safe-cleanup-executor.js';
 import { WindowsVolumeProvider } from '../storage/volumes/windows-volume-provider.js';
+import { FileInspector } from '../storage/inspection/file-inspector.js';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let activeScan: { worker: Worker; cancellationFlag: Int32Array } | null = null;
 let cleanupExecutor: SafeCleanupExecutor | null = null;
 const volumeProvider = new WindowsVolumeProvider();
+const fileInspector = new FileInspector();
 
 // Deterministic smoke-test hooks for restricted CI/desktop sandboxes.
 if (process.env.NCL_USER_DATA_PATH) app.setPath('userData', path.resolve(process.env.NCL_USER_DATA_PATH));
@@ -52,6 +54,7 @@ ipcMain.handle('ncl:select-folder', async () => {
 });
 
 ipcMain.handle('ncl:list-volumes', () => volumeProvider.list());
+ipcMain.handle('ncl:inspect-file', (_event, request: FileInspectionRequest) => fileInspector.inspect(request));
 
 ipcMain.handle('ncl:start-scan', async (_event, rootPath: string): Promise<ScanResult> => {
   if (activeScan) throw new Error('A scan is already running');

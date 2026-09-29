@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { CleanupProgress, NclApi, ScanProgress, ScanResult, SimulationPlan } from '../shared/contracts.js';
+import type { CleanupProgress, FileInspectionRequest, NclApi, ScanProgress, ScanResult, SimulationPlan } from '../shared/contracts.js';
 
 const api: NclApi = {
   listVolumes: () => ipcRenderer.invoke('ncl:list-volumes') as ReturnType<NclApi['listVolumes']>,
@@ -19,6 +19,7 @@ const api: NclApi = {
     ipcRenderer.on('ncl:cleanup-progress', handler);
     return () => ipcRenderer.removeListener('ncl:cleanup-progress', handler);
   },
+  inspectFile: (request: FileInspectionRequest) => ipcRenderer.invoke('ncl:inspect-file', request) as ReturnType<NclApi['inspectFile']>,
 };
 
 contextBridge.exposeInMainWorld('ncl', api);

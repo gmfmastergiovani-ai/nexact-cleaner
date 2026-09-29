@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/renderer/App';
-import type { CleanupProgress, NclApi, ScanResult, StorageAnalysis } from '../src/shared/contracts';
+import type { CleanupProgress, FileInspection, NclApi, ScanResult, StorageAnalysis } from '../src/shared/contracts';
 
 const analysis: StorageAnalysis = {
   targetPath: 'C:\\Demo', logicalBytes: 800_000_000, files: 4, completeness: 'COMPLETE', timeToFirstAnalysisMs: 2, extensionCount: 3,
@@ -29,6 +29,16 @@ const completeResult = (overrides: Partial<ScanResult> = {}): ScanResult => ({
   ...overrides,
 });
 
+const inspectionResult: FileInspection = {
+  identity: { name: 'bundle.js', fullPath: 'C:\\Demo\\dist\\bundle.js', extension: 'js' },
+  context: { primary: 'DEVELOPMENT', label: 'Projeto ou artefato de desenvolvimento', knownLocations: ['DEVELOPMENT'], parentDirectories: ['C:\\Demo\\dist', 'C:\\Demo', 'C:\\'], knownContext: 'dist' },
+  application: 'unknown',
+  metadata: { logicalSize: 500_000_000, occupiedSize: 'unknown', createdAt: 'unknown', modifiedAt: 'unknown', fileAttributes: ['Archive'], storageCategory: 'DEVELOPMENT', classificationEvidence: 'KNOWN_DEVELOPMENT_PATH', classificationConfidence: 'HIGH', storageTarget: 'C:\\Demo', cloudLocalState: 'LOCAL', executableMetadata: 'not_applicable', digitalSignature: 'NOT_APPLICABLE', publisher: 'unknown', productName: 'unknown', fileVersion: 'unknown', productVersion: 'unknown', description: 'unknown', copyright: 'unknown', associatedApplication: 'unknown' },
+  evidence: [{ type: 'KNOWN_LOCATION', code: 'LOCATION_DEVELOPMENT', detail: 'Projeto ou artefato de desenvolvimento' }], confidence: 'LOW',
+  protection: { state: 'READ_ONLY_INSPECTION', reasons: ['Inspector somente leitura.'] }, unknowns: ['application'],
+  performance: { totalMs: 2, metadataRetrievalMs: 1, signatureVerificationMs: 0, contextResolutionMs: 1 }, recommendation: 'NOT_PROVIDED',
+};
+
 describe('NEXACT Storage desktop UI', () => {
   let progressListener: ((progress: CleanupProgress) => void) | undefined;
 
@@ -41,6 +51,7 @@ describe('NEXACT Storage desktop UI', () => {
       executeCleanup: vi.fn().mockRejectedValue(new Error('Cleanup not configured in this test')),
       cancelCleanup: vi.fn().mockResolvedValue(true),
       onCleanupProgress: vi.fn().mockImplementation((listener: (progress: CleanupProgress) => void) => { progressListener = listener; return () => undefined; }),
+      inspectFile: vi.fn().mockRejectedValue(new Error('Inspection not configured in this test')),
     } satisfies NclApi;
   });
 
@@ -121,6 +132,20 @@ describe('NEXACT Storage desktop UI', () => {
     expect(screen.getByText('Por quantidade')).toBeInTheDocument();
     expect(screen.getAllByText('Sem extensão')).toHaveLength(2);
     expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('inspects a listed file on demand and presents evidence without deletion guidance', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue(inspectionResult);
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    expect(await screen.findByRole('dialog', { name: 'bundle.js' })).toBeInTheDocument();
+    expect(window.ncl.inspectFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'C:\\Demo\\dist\\bundle.js' }));
+    expect(screen.getByText('LOCATION DEVELOPMENT')).toBeInTheDocument();
+    expect(screen.getByText('Ainda não há recomendação de exclusão.')).toBeInTheDocument();
+    expect(screen.getByText(/Toda a inspeção permaneceu local/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('groups optimization guidance and explains every recommendation', async () => {

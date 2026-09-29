@@ -40,6 +40,43 @@ export type ClassificationEvidence =
   | 'NO_EXTENSION'
   | 'UNKNOWN_EXTENSION';
 export type ClassificationRuleOrigin = 'EXTENSION_REGISTRY' | 'CONTEXT_RULE' | 'FALLBACK';
+export type InspectionConfidence = 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
+export type InspectionEvidenceType =
+  | 'FILE_METADATA'
+  | 'PATH_CONTEXT'
+  | 'EXTENSION'
+  | 'DIGITAL_SIGNATURE'
+  | 'VERSION_RESOURCE'
+  | 'INSTALLED_APPLICATION'
+  | 'STORAGE_CLASSIFICATION'
+  | 'KNOWN_LOCATION'
+  | 'KNOWN_PATTERN'
+  | 'OFFICIAL_DOCUMENTATION'
+  | 'WEB_RESEARCH'
+  | 'AI_INTERPRETATION';
+export type FileContextId =
+  | 'RECYCLE_BIN'
+  | 'WINDOWS'
+  | 'SYSTEM32'
+  | 'PROGRAM_FILES'
+  | 'PROGRAM_FILES_X86'
+  | 'PROGRAM_DATA'
+  | 'USER_PROFILE'
+  | 'DESKTOP'
+  | 'DOCUMENTS'
+  | 'DOWNLOADS'
+  | 'APPDATA_LOCAL'
+  | 'APPDATA_ROAMING'
+  | 'USER_TEMP'
+  | 'APPLICATION_DATA'
+  | 'ANDROID_SDK'
+  | 'ANDROID_AVD'
+  | 'WSL'
+  | 'NODE_DEPENDENCY'
+  | 'PACKAGE_CACHE'
+  | 'DEVELOPMENT'
+  | 'UNKNOWN';
+export type SignatureStatus = 'VALID_SIGNED' | 'SIGNED_INVALID_OR_UNTRUSTED' | 'UNSIGNED' | 'UNKNOWN' | 'NOT_APPLICABLE';
 export type RecommendationType =
   | 'REVIEW'
   | 'CLEAN_CANDIDATE'
@@ -204,6 +241,87 @@ export interface AnalyzedFile {
   confidence: ClassificationConfidence;
   modifiedAt: string | null;
   createdAt: string | null;
+}
+
+export interface InspectionEvidence {
+  type: InspectionEvidenceType;
+  code: string;
+  detail: string;
+}
+
+export interface ApplicationContext {
+  id: string;
+  name: string;
+  publisher: string | 'unknown';
+  evidence: readonly InspectionEvidence[];
+  confidence: InspectionConfidence;
+}
+
+export interface FileInspectionRequest {
+  path: string;
+  known?: {
+    name?: string;
+    logicalBytes?: number;
+    occupiedBytes?: KnownOrUnknown;
+    category?: StorageCategory;
+    classificationEvidence?: ClassificationEvidence | 'DIRECTORY_AGGREGATION';
+    classificationConfidence?: ClassificationConfidence;
+    createdAt?: string | null;
+    modifiedAt?: string | null;
+    availability?: StorageAvailability;
+    storageTarget?: string;
+  };
+}
+
+export interface FileInspection {
+  identity: {
+    name: string;
+    fullPath: string;
+    extension: string | 'unknown';
+  };
+  context: {
+    primary: FileContextId;
+    label: string;
+    knownLocations: readonly FileContextId[];
+    parentDirectories: readonly string[];
+    knownContext: string | 'unknown';
+  };
+  application: ApplicationContext | 'unknown';
+  metadata: {
+    logicalSize: KnownOrUnknown;
+    occupiedSize: KnownOrUnknown;
+    createdAt: string | 'unknown';
+    modifiedAt: string | 'unknown';
+    fileAttributes: readonly string[] | 'unknown';
+    storageCategory: StorageCategory | 'unknown';
+    classificationEvidence: string | 'unknown';
+    classificationConfidence: InspectionConfidence;
+    storageTarget: string | 'unknown';
+    cloudLocalState: StorageAvailability;
+    executableMetadata: 'available' | 'unavailable' | 'not_applicable' | 'unknown';
+    digitalSignature: SignatureStatus;
+    publisher: string | 'unknown';
+    productName: string | 'unknown';
+    fileVersion: string | 'unknown';
+    productVersion: string | 'unknown';
+    description: string | 'unknown';
+    copyright: string | 'unknown';
+    associatedApplication: string | 'unknown';
+  };
+  evidence: readonly InspectionEvidence[];
+  confidence: InspectionConfidence;
+  protection: {
+    state: 'PROTECTED' | 'READ_ONLY_INSPECTION' | 'UNKNOWN';
+    reasons: readonly string[];
+  };
+  unknowns: readonly string[];
+  performance: {
+    totalMs: number;
+    metadataRetrievalMs: number;
+    signatureVerificationMs: number;
+    contextResolutionMs: number;
+  };
+  recommendation: 'NOT_PROVIDED';
 }
 
 export interface CategoryAnalysis {
@@ -410,6 +528,7 @@ export interface StorageHotspot {
   kind: 'folder' | 'file';
   logicalBytes: number;
   occupiedBytes: KnownOrUnknown;
+  availability: StorageAvailability;
   percentage: number | 'unknown';
   files: number;
   folders: number;
@@ -481,4 +600,5 @@ export interface NclApi {
   executeCleanup(confirmationId: string): Promise<CleanupReport>;
   cancelCleanup(): Promise<boolean>;
   onCleanupProgress(listener: (progress: CleanupProgress) => void): () => void;
+  inspectFile(request: FileInspectionRequest): Promise<FileInspection>;
 }

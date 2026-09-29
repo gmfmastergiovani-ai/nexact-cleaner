@@ -24,14 +24,23 @@ describe('network isolation guardrail', () => {
     expect(violations).toEqual([]);
   });
 
-  it('keeps production subprocess execution isolated to the read-only Windows volume provider', async () => {
+  it('keeps production subprocess execution isolated to the two read-only Windows metadata providers', async () => {
     const files = await sourceFiles(path.join(process.cwd(), 'src'));
     const subprocessFiles: string[] = [];
     for (const file of files) {
       const source = await readFile(file, 'utf8');
       if (/node:child_process|\bexecFile\s*\(|\bspawn\s*\(/.test(source)) subprocessFiles.push(path.relative(process.cwd(), file).replaceAll('\\', '/'));
     }
-    expect(subprocessFiles).toEqual(['src/storage/volumes/windows-volume-provider.ts']);
+    expect(subprocessFiles).toEqual([
+      'src/storage/inspection/windows-metadata-provider.ts',
+      'src/storage/volumes/windows-volume-provider.ts',
+    ]);
+    const inspectorProvider = await readFile(path.join(process.cwd(), 'src/storage/inspection/windows-metadata-provider.ts'), 'utf8');
+    expect(inspectorProvider).toMatch(/-NoProfile/);
+    expect(inspectorProvider).toMatch(/Get-Item -LiteralPath/);
+    expect(inspectorProvider).toMatch(/Get-AuthenticodeSignature -LiteralPath/);
+    expect(inspectorProvider).toMatch(/timeout: 15_000/);
+    expect(inspectorProvider).not.toMatch(/shell\s*:/);
   });
 
   it('keeps the Disk scanner metadata-only and independent from networking and subprocess APIs', async () => {

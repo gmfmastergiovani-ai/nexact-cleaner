@@ -106,6 +106,7 @@ export function createDiagnosis(
     kind: point.kind,
     logicalBytes: point.logicalBytes,
     occupiedBytes: point.occupiedBytes,
+    availability: point.availability,
     percentage: aggregation.complete ? point.percentage : 'unknown',
     files: point.files,
     folders: point.folders,

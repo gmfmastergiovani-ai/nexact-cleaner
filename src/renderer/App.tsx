@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import productIcon from './assets/nexact-storage-icon.png';
+import { FileInspectorPanel } from './FileInspectorPanel';
 import { createDiagnosis } from '../disk/critical-point-finder';
 import {
   buildOptimizationRecommendations,
@@ -12,6 +13,8 @@ import type {
   CleanupItemReport,
   CleanupProgress,
   CleanupReport,
+  FileInspection,
+  FileInspectionRequest,
   DirectoryAggregation,
   OptimizationRecommendation,
   RecommendationType,
@@ -117,6 +120,11 @@ export function App() {
   const [cleanupError, setCleanupError] = useState<string | null>(null);
   const [cleaning, setCleaning] = useState(false);
   const [showReportDetails, setShowReportDetails] = useState(false);
+  const [inspection, setInspection] = useState<FileInspection | null>(null);
+  const [inspecting, setInspecting] = useState(false);
+  const [inspectionError, setInspectionError] = useState<string | null>(null);
+  const [inspectionController, setInspectionController] = useState<AbortController | null>(null);
+  const [inspectionStartedAt, setInspectionStartedAt] = useState(0);
 
   useEffect(() => window.ncl.onScanProgress(setProgress), []);
   useEffect(() => window.ncl.onCleanupProgress(setCleanupProgress), []);
@@ -148,6 +156,16 @@ export function App() {
     } catch (caught) { setError(friendlyError(caught)); setScanState('error'); }
   };
   const chooseAndScan = async () => { const rootPath = await window.ncl.selectFolder(); if (rootPath) await scan(rootPath); };
+  const inspectFile = async (request: FileInspectionRequest) => {
+    inspectionController?.abort();
+    const controller = new AbortController();
+    setInspectionController(controller);
+    setInspectionStartedAt(performance.now());
+    setInspection(null); setInspectionError(null); setInspecting(true);
+    try { const next = await window.ncl.inspectFile(request); if (!controller.signal.aborted) setInspection(next); }
+    catch (caught) { if (!controller.signal.aborted) setInspectionError(friendlyError(caught)); }
+    finally { if (!controller.signal.aborted) setInspecting(false); }
+  };
   const aggregation = useMemo(() => {
     const cached = aggregations.find((item) => exploredPath && samePath(item.path, exploredPath));
     if (cached) return cached;
@@ -247,9 +265,9 @@ export function App() {
                   {([['location', 'Localização'], ['categories', 'Categorias'], ['large-files', 'Arquivos grandes'], ['extensions', 'Extensões']] as const).map(([id, label]) => <button role="tab" aria-selected={storageView === id} className={storageView === id ? 'active' : ''} key={id} type="button" onClick={() => setStorageView(id)}>{label}</button>)}
                 </div>
                 <section className="content-card">
-                  {storageView === 'location' && <LocationView diagnosis={diagnosis} selectedPath={selectedPath} onExplore={explore} />}
-                  {storageView === 'categories' && <CategoryView analysis={analysis} activeCategory={activeCategory} onSelect={setSelectedCategory} />}
-                  {storageView === 'large-files' && <LargeFilesView analysis={analysis} threshold={largeThreshold} onThreshold={setLargeThreshold} />}
+                  {storageView === 'location' && <LocationView diagnosis={diagnosis} selectedPath={selectedPath} onExplore={explore} onInspect={inspectFile} />}
+                  {storageView === 'categories' && <CategoryView analysis={analysis} activeCategory={activeCategory} onSelect={setSelectedCategory} onInspect={inspectFile} storageTarget={selectedPath} />}
+                  {storageView === 'large-files' && <LargeFilesView analysis={analysis} threshold={largeThreshold} onThreshold={setLargeThreshold} onInspect={inspectFile} storageTarget={selectedPath} />}
                   {storageView === 'extensions' && <ExtensionsView analysis={analysis} />}
                 </section>
                 <div className="footer-actions"><span>Reanálises evitadas nesta sessão: {rescansAvoided}</span><button className="secondary" type="button" onClick={() => selectedPath && void scan(selectedPath)}>Analisar novamente</button><button type="button" onClick={() => setPage('optimization')}>Ver otimizações</button></div>
@@ -272,6 +290,7 @@ export function App() {
                     <label className="recommendation-select"><input type="checkbox" checked={selectedRecommendations.includes(recommendation.id)} disabled={!executable} onChange={() => toggleRecommendation(recommendation)} aria-label={`Selecionar ${finding.name}`} /><span className={`risk-pill risk-${recommendation.risk.toLowerCase()}`}>{riskLabels[recommendation.risk]}</span></label>
                     <div className="recommendation-main"><div><h3>{finding.name}</h3><p className="item-path" title={finding.path}>{finding.path}</p></div><strong>{formatBytes(recommendation.affectedBytes)}</strong></div>
                     <div className="explanation-grid"><details><summary>Por que apareceu?</summary><p>{recommendation.reason}</p></details><details><summary>O que acontece se eu limpar?</summary><p>{executable ? 'Os arquivos selecionados serão removidos permanentemente após uma nova validação. Eles não irão para a Lixeira.' : recommendation.consequence}</p></details></div>
+                    {finding.kind === 'file' && <button className="secondary inspect-button" type="button" onClick={() => void inspectFile({ path: finding.path, known: { name: finding.name, logicalBytes: finding.logicalBytes, category: finding.category, classificationEvidence: finding.classificationEvidence, classificationConfidence: finding.confidence, modifiedAt: finding.modifiedAt, storageTarget: selectedPath ?? undefined } })}>Inspecionar</button>}
                     {!executable && <p className="protected-note">Somente informativo — este item não pode entrar na limpeza.</p>}
                   </article>;
                 })}</div>
@@ -289,30 +308,31 @@ export function App() {
         {page === 'history' && <Placeholder eyebrow="HISTÓRICO" title="Seu histórico ficará aqui." text="Este marco prepara a experiência, sem criar armazenamento persistente complexo. Relatórios da sessão atual continuam disponíveis até você concluir o fluxo." icon="history" />}
         {page === 'cloud' && <Placeholder eyebrow="CLOUD · EM BREVE" title="Armazenamento em nuvem, no futuro." text="Nenhuma conexão, sincronização ou migração foi implementada. O NEXACT Storage permanece local neste marco." icon="cloud" />}
       </main>
+      {(inspecting || inspection || inspectionError) && <FileInspectorPanel inspection={inspection} loading={inspecting} error={inspectionError} openedAt={inspectionStartedAt} onClose={() => { inspectionController?.abort(); setInspectionController(null); setInspection(null); setInspectionError(null); setInspecting(false); }} />}
     </div>
   );
 }
 
-function LocationView({ diagnosis, selectedPath, onExplore }: { diagnosis: ReturnType<typeof createDiagnosis>; selectedPath: string | null; onExplore: (path: string) => Promise<void> }) {
+function LocationView({ diagnosis, selectedPath, onExplore, onInspect }: { diagnosis: ReturnType<typeof createDiagnosis>; selectedPath: string | null; onExplore: (path: string) => Promise<void>; onInspect: (request: FileInspectionRequest) => Promise<void> }) {
   return <div><div className="content-heading"><div><p className="eyebrow">EXPLORADOR</p><h2>Por localização</h2></div>{diagnosis.breadcrumbs.length > 1 && <button className="secondary compact" type="button" onClick={() => void onExplore(diagnosis.breadcrumbs.at(-2)?.path ?? selectedPath ?? '')}>Voltar</button>}</div>
     <nav className="breadcrumbs" aria-label="Caminho do armazenamento">{diagnosis.breadcrumbs.map((crumb, index) => <span key={crumb.path}>{index > 0 && <b>›</b>}<button type="button" onClick={() => void onExplore(crumb.path)}>{crumb.name}</button></span>)}</nav>
-    {diagnosis.hotspots.length === 0 ? <p className="empty-state">Nenhum item analisado neste nível.</p> : <ol className="storage-list">{diagnosis.hotspots.map((point, index) => <li key={point.path}><span className="rank">{String(index + 1).padStart(2, '0')}</span><div className="storage-item"><strong>{point.name}</strong><small>{point.kind === 'folder' ? 'Pasta' : 'Arquivo'} · {point.files.toLocaleString('pt-BR')} arquivos</small></div><span className="mini-track" aria-hidden="true"><i style={{ width: `${point.percentage === 'unknown' ? 0 : point.percentage}%` }} /></span><b>{formatBytes(point.logicalBytes)}{point.percentage === 'unknown' ? '' : <small>{point.percentage.toLocaleString('pt-BR')}%</small>}</b>{point.kind === 'folder' && <button className="text-button" type="button" onClick={() => void onExplore(point.path)}>Abrir</button>}</li>)}</ol>}
+    {diagnosis.hotspots.length === 0 ? <p className="empty-state">Nenhum item analisado neste nível.</p> : <ol className="storage-list">{diagnosis.hotspots.map((point, index) => <li key={point.path}><span className="rank">{String(index + 1).padStart(2, '0')}</span><div className="storage-item"><strong>{point.name}</strong><small>{point.kind === 'folder' ? 'Pasta' : 'Arquivo'} · {point.files.toLocaleString('pt-BR')} arquivos</small></div><span className="mini-track" aria-hidden="true"><i style={{ width: `${point.percentage === 'unknown' ? 0 : point.percentage}%` }} /></span><b>{formatBytes(point.logicalBytes)}{point.percentage === 'unknown' ? '' : <small>{point.percentage.toLocaleString('pt-BR')}%</small>}</b>{point.kind === 'folder' ? <button className="text-button" type="button" onClick={() => void onExplore(point.path)}>Abrir</button> : <button className="text-button" type="button" onClick={() => void onInspect({ path: point.path, known: { name: point.name, logicalBytes: point.logicalBytes, occupiedBytes: point.occupiedBytes, availability: point.availability, storageTarget: selectedPath ?? undefined } })}>Inspecionar</button>}</li>)}</ol>}
   </div>;
 }
 
-function CategoryView({ analysis, activeCategory, onSelect }: { analysis: DirectoryAggregation['analysis']; activeCategory: NonNullable<DirectoryAggregation['analysis']>['categories'][number] | null; onSelect: (category: StorageCategory) => void }) {
+function CategoryView({ analysis, activeCategory, onSelect, onInspect, storageTarget }: { analysis: DirectoryAggregation['analysis']; activeCategory: NonNullable<DirectoryAggregation['analysis']>['categories'][number] | null; onSelect: (category: StorageCategory) => void; onInspect: (request: FileInspectionRequest) => Promise<void>; storageTarget: string | null }) {
   if (!analysis) return <p className="empty-state">A análise de conteúdo ainda não está disponível para este nível.</p>;
   return <div><div className="content-heading"><div><p className="eyebrow">CONTEÚDO</p><h2>Categorias</h2><p>{formatBytes(analysis.logicalBytes)} em {analysis.files.toLocaleString('pt-BR')} arquivos</p></div></div>
     {analysis.completeness === 'PARTIAL' && <p className="partial-note">Resultado parcial: percentuais incompletos foram omitidos.</p>}
     <div className="category-grid">{analysis.categories.filter((item) => item.logicalBytes > 0 || item.category === 'OTHER').map((item) => <button key={item.category} className={activeCategory?.category === item.category ? 'selected' : ''} type="button" onClick={() => onSelect(item.category)}><span>{categoryLabels[item.category]}<small>{item.files.toLocaleString('pt-BR')} arquivos</small></span><strong>{formatBytes(item.logicalBytes)}<small>{item.percentage === 'unknown' ? 'Parcial' : `${item.percentage.toLocaleString('pt-BR')}%`}</small></strong></button>)}</div>
-    {activeCategory && <section className="detail-list"><h3>Maiores itens em {categoryLabels[activeCategory.category]}</h3>{activeCategory.largestFiles.length === 0 ? <p>Nenhum item individual disponível.</p> : <ul>{activeCategory.largestFiles.map((file) => <li key={file.path}><span title={file.path}>{file.name}</span><strong>{formatBytes(file.logicalBytes)}</strong></li>)}</ul>}</section>}
+    {activeCategory && <section className="detail-list"><h3>Maiores itens em {categoryLabels[activeCategory.category]}</h3>{activeCategory.largestFiles.length === 0 ? <p>Nenhum item individual disponível.</p> : <ul>{activeCategory.largestFiles.map((file) => <li key={file.path}><span title={file.path}>{file.name}</span><strong>{formatBytes(file.logicalBytes)}</strong><button className="text-button" type="button" onClick={() => void onInspect({ path: file.path, known: { name: file.name, logicalBytes: file.logicalBytes, category: file.category, classificationEvidence: file.evidence, classificationConfidence: file.confidence, modifiedAt: file.modifiedAt, createdAt: file.createdAt, storageTarget: storageTarget ?? undefined } })}>Inspecionar</button></li>)}</ul>}</section>}
   </div>;
 }
 
-function LargeFilesView({ analysis, threshold, onThreshold }: { analysis: DirectoryAggregation['analysis']; threshold: number; onThreshold: (value: number) => void }) {
+function LargeFilesView({ analysis, threshold, onThreshold, onInspect, storageTarget }: { analysis: DirectoryAggregation['analysis']; threshold: number; onThreshold: (value: number) => void; onInspect: (request: FileInspectionRequest) => Promise<void>; storageTarget: string | null }) {
   if (!analysis) return <p className="empty-state">Arquivos grandes ainda não estão disponíveis para este nível.</p>;
   const visible = analysis.largeFiles.filter((file) => file.logicalBytes >= threshold);
-  return <div><div className="content-heading"><div><p className="eyebrow">CONTEÚDO</p><h2>Arquivos grandes</h2><p>Tamanho não significa descarte. Use esta visão para entender e organizar.</p></div></div><div className="filter-row" aria-label="Tamanho mínimo">{[100, 500, 1024, 5120].map((mb) => <button key={mb} type="button" className={threshold === mb * 1024 ** 2 ? 'active' : ''} onClick={() => onThreshold(mb * 1024 ** 2)}>Acima de {mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`}</button>)}</div><ul className="simple-list">{visible.map((file) => <li key={file.path}><span><strong>{file.name}</strong><small title={file.path}>{file.path}</small></span><b>{formatBytes(file.logicalBytes)}</b></li>)}</ul>{visible.length === 0 && <p className="empty-state">Nenhum arquivo acima deste limite.</p>}</div>;
+  return <div><div className="content-heading"><div><p className="eyebrow">CONTEÚDO</p><h2>Arquivos grandes</h2><p>Tamanho não significa descarte. Use esta visão para entender e organizar.</p></div></div><div className="filter-row" aria-label="Tamanho mínimo">{[100, 500, 1024, 5120].map((mb) => <button key={mb} type="button" className={threshold === mb * 1024 ** 2 ? 'active' : ''} onClick={() => onThreshold(mb * 1024 ** 2)}>Acima de {mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`}</button>)}</div><ul className="simple-list">{visible.map((file) => <li key={file.path}><span><strong>{file.name}</strong><small title={file.path}>{file.path}</small></span><b>{formatBytes(file.logicalBytes)}</b><button className="secondary compact" type="button" onClick={() => void onInspect({ path: file.path, known: { name: file.name, logicalBytes: file.logicalBytes, category: file.category, classificationEvidence: file.evidence, classificationConfidence: file.confidence, modifiedAt: file.modifiedAt, createdAt: file.createdAt, storageTarget: storageTarget ?? undefined } })}>Inspecionar</button></li>)}</ul>{visible.length === 0 && <p className="empty-state">Nenhum arquivo acima deste limite.</p>}</div>;
 }
 
 function ExtensionsView({ analysis }: { analysis: DirectoryAggregation['analysis'] }) {
