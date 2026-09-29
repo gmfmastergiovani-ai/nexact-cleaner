@@ -135,8 +135,8 @@ describe('Optimization Recommendation Engine', () => {
   it('builds a deterministic preview-only simulation with stale-data evidence', () => {
     const findings = [finding('C:\\Work\\node_modules', 'DEVELOPMENT', { modifiedAt: '2026-09-28T12:00:00.000Z' })];
     const recommendations = buildOptimizationRecommendations(findings);
-    const first = createSimulationPlan(findings, recommendations, [recommendations[0].id]);
-    const second = createSimulationPlan(findings, recommendations, [recommendations[0].id]);
+    const first = createSimulationPlan(findings, recommendations, [recommendations[0].id], 'C:\\Work');
+    const second = createSimulationPlan(findings, recommendations, [recommendations[0].id], 'C:\\Work');
     expect(first).toEqual(second);
     expect(first).toMatchObject({ mode: 'PREVIEW_ONLY', requiresRevalidation: true, affectedBytes: 1_000, potentialReclaimableBytes: 1_000 });
     expect(first.items[0].identityEvidence).toContain('2026-09-28T12:00:00.000Z');
@@ -146,7 +146,7 @@ describe('Optimization Recommendation Engine', () => {
   it('excludes protected and insufficient-evidence items from simulation', () => {
     const findings = [finding('C:\\Windows', 'OTHER'), finding('C:\\Work\\dist', 'DEVELOPMENT')];
     const recommendations = buildOptimizationRecommendations(findings);
-    const plan = createSimulationPlan(findings, recommendations, recommendations.map((item) => item.id));
+    const plan = createSimulationPlan(findings, recommendations, recommendations.map((item) => item.id), 'C:\\');
     expect(plan.items).toHaveLength(0);
     expect(plan.protectedItems).toContain('C:\\Windows');
     expect(plan.skippedItems).toContain('C:\\Work\\dist');

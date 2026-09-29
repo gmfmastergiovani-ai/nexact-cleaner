@@ -295,11 +295,18 @@ export interface SimulationPlanItem {
   risk: RiskLevel;
   intendedAction: StorageActionKind;
   reclaimableBytes: KnownOrUnknown;
+  findingKind: 'folder' | 'file';
+  category: StorageCategory;
+  context: string | null;
+  classificationEvidence: ClassificationEvidence | 'DIRECTORY_AGGREGATION';
+  confidence: ClassificationConfidence;
+  complete: boolean;
 }
 
 export interface SimulationPlan {
   id: string;
   mode: 'PREVIEW_ONLY';
+  targetPath: string;
   items: readonly SimulationPlanItem[];
   affectedBytes: number;
   potentialReclaimableBytes: KnownOrUnknown;
@@ -307,6 +314,93 @@ export interface SimulationPlan {
   protectedItems: readonly string[];
   skippedItems: readonly string[];
   requiresRevalidation: true;
+}
+
+export type CleanupRemovalMethod = 'DELETE' | 'TRASH' | 'SKIP';
+export type CleanupItemState =
+  | 'PENDING'
+  | 'REVALIDATING'
+  | 'READY'
+  | 'EXECUTING'
+  | 'COMPLETED'
+  | 'SKIPPED'
+  | 'STALE'
+  | 'FAILED'
+  | 'CANCELLED';
+export type CleanupOperationStatus = 'COMPLETED' | 'PARTIAL' | 'CANCELLED' | 'NOT_EXECUTED';
+
+export interface CleanupConfirmationItem {
+  simulationItem: SimulationPlanItem;
+  state: 'READY';
+  removalMethod: CleanupRemovalMethod;
+  currentIdentity: string;
+}
+
+export interface CleanupConfirmationSummary {
+  confirmationId: string;
+  simulationId: string;
+  targetPath: string;
+  createdAt: string;
+  expiresAt: string;
+  executionEnabled: boolean;
+  readyItems: readonly CleanupConfirmationItem[];
+  skippedItems: readonly CleanupItemReport[];
+  estimatedReclaimableBytes: number;
+  consequence: string;
+}
+
+export interface CleanupExecutionPlan {
+  operationId: string;
+  simulationId: string;
+  targetPath: string;
+  createdAt: string;
+  confirmedAt: string;
+  confirmationId: string;
+  confirmationState: 'EXPLICITLY_CONFIRMED';
+  items: readonly CleanupConfirmationItem[];
+  estimatedReclaimableBytes: number;
+}
+
+export interface CleanupItemReport {
+  path: string;
+  ruleId: string;
+  ruleVersion: number;
+  state: CleanupItemState;
+  removalMethod: CleanupRemovalMethod;
+  estimatedBytes: number;
+  actualLogicalBytesRemoved: number;
+  reason: string;
+  errorCode: string | null;
+}
+
+export interface CleanupProgress {
+  operationId: string;
+  currentPath: string | null;
+  completed: number;
+  skipped: number;
+  failed: number;
+  total: number;
+  cancelled: boolean;
+}
+
+export interface CleanupReport {
+  operationId: string;
+  simulationId: string;
+  targetPath: string;
+  status: CleanupOperationStatus;
+  startedAt: string;
+  completedAt: string;
+  estimatedReclaimableBytes: number;
+  actualLogicalBytesRemoved: number;
+  freeBytesBefore: KnownOrUnknown;
+  freeBytesAfter: KnownOrUnknown;
+  observedFreeBytesDelta: KnownOrUnknown;
+  completedItems: number;
+  skippedItems: number;
+  failedItems: number;
+  cancelledItems: number;
+  items: readonly CleanupItemReport[];
+  auditLogPath: string;
 }
 
 export interface StorageHotspot {
@@ -383,4 +477,8 @@ export interface NclApi {
   startScan(rootPath: string): Promise<ScanResult>;
   cancelScan(): Promise<boolean>;
   onScanProgress(listener: (progress: ScanProgress) => void): () => void;
+  prepareCleanup(plan: SimulationPlan): Promise<CleanupConfirmationSummary>;
+  executeCleanup(confirmationId: string): Promise<CleanupReport>;
+  cancelCleanup(): Promise<boolean>;
+  onCleanupProgress(listener: (progress: CleanupProgress) => void): () => void;
 }

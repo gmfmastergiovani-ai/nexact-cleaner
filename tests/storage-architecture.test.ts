@@ -54,4 +54,12 @@ describe('storage-manager architecture', () => {
     expect(engineSource).not.toMatch(/ActionOperation|PreviewOnlyActionExecutor|\.execute\(/);
     expect(engineSource).toMatch(/PREVIEW_ONLY/);
   });
+
+  it('isolates destructive capability in the allowlisted safe executor', async () => {
+    const executorSource = await readFile(path.join(process.cwd(), 'src/storage/cleanup/safe-cleanup-executor.ts'), 'utf8');
+    expect(executorSource).toMatch(/executionAllowlist/);
+    expect(executorSource).toMatch(/DESTRUCTIVE_ACTIONS_ENABLED/);
+    expect(executorSource).toMatch(/fileSystem\.unlink/);
+    expect(executorSource).not.toMatch(/rmSync|rm\([^)]*recursive|rmdir|rename\(|chmod|chown|takeown|taskkill|Stop-Process|shell\.trashItem/i);
+  });
 });

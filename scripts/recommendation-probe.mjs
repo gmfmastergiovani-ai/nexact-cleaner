@@ -27,7 +27,7 @@ const findings = extractOptimizationFindings(scan.analysis, [rootAggregation]);
 const recommendations = buildOptimizationRecommendations(findings);
 const summary = summarizeOptimization(findings, recommendations);
 const selectable = recommendations.filter((item) => item.type !== 'PROTECTED' && item.type !== 'INSUFFICIENT_EVIDENCE');
-const plan = createSimulationPlan(findings, recommendations, selectable.map((item) => item.id));
+const plan = createSimulationPlan(findings, recommendations, selectable.map((item) => item.id), rootPath);
 const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
 const rssDeltaMiB = Math.round(((process.memoryUsage().rss - initialRss) / 1024 ** 2) * 10) / 10;
 const findingById = new Map(findings.map((finding) => [finding.id, finding]));

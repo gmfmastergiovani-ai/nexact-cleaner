@@ -16,6 +16,10 @@ describe('NCL shell', () => {
       }),
       cancelScan: vi.fn().mockResolvedValue(true),
       onScanProgress: vi.fn().mockReturnValue(() => undefined),
+      prepareCleanup: vi.fn().mockRejectedValue(new Error('Cleanup not configured in this test')),
+      executeCleanup: vi.fn().mockRejectedValue(new Error('Cleanup not configured in this test')),
+      cancelCleanup: vi.fn().mockResolvedValue(false),
+      onCleanupProgress: vi.fn().mockReturnValue(() => undefined),
     };
   });
 
@@ -31,7 +35,7 @@ describe('NCL shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
     await waitFor(() => expect(screen.getByText('Análise concluída')).toBeInTheDocument());
     expect(window.ncl.startScan).toHaveBeenCalledWith('C:\\Demo');
-    expect(screen.getByText('Somente análise. Nenhum arquivo foi alterado, movido, hidratado deliberadamente ou removido.')).toBeInTheDocument();
+    expect(screen.getByText(/Análise e simulação são read-only/)).toBeInTheDocument();
   });
 
   it('lists local volumes and scans one only after the user chooses Analyze', async () => {
@@ -148,6 +152,52 @@ describe('NCL shell', () => {
     expect(screen.getByText('Plano de simulação')).toBeInTheDocument();
     expect(screen.getByText('PREVIEW_ONLY')).toBeInTheDocument();
     expect(screen.getByText(/Nenhuma ação foi realizada/)).toBeInTheDocument();
+    vi.mocked(window.ncl.prepareCleanup).mockImplementation(async (plan) => ({
+      confirmationId: 'confirmation-disabled', simulationId: plan.id, targetPath: plan.targetPath,
+      createdAt: '2026-09-28T00:00:00.000Z', expiresAt: '2026-09-28T00:05:00.000Z', executionEnabled: false,
+      readyItems: [], skippedItems: [], estimatedReclaimableBytes: 0,
+      consequence: 'DELETE permanente somente para allowlist.',
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Revalidar para limpeza' }));
+    expect(await screen.findByText('Pronto para limpar')).toBeInTheDocument();
+    expect(screen.getByText(/kill switch global/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar limpeza permanente' })).toBeDisabled();
     expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires explicit confirmation and renders the verified cleanup report', async () => {
+    vi.mocked(window.ncl.selectFolder).mockResolvedValue('C:\\Work');
+    vi.mocked(window.ncl.startScan).mockResolvedValue({
+      rootPath: 'C:\\Work', metrics: { files: 1, folders: 1, logicalBytes: 100, durationMs: 1, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
+      criticalPoints: [{ name: '.npm-cache', path: 'C:\\Work\\.npm-cache', kind: 'folder', logicalBytes: 100, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 100, files: 1, folders: 1, complete: true }],
+      directoryAggregations: [], errors: [], skippedItems: [], status: 'COMPLETED', complete: true, cancelled: false,
+    });
+    vi.mocked(window.ncl.prepareCleanup).mockImplementation(async (plan) => ({
+      confirmationId: 'confirmation-ready', simulationId: plan.id, targetPath: plan.targetPath,
+      createdAt: '2026-09-28T00:00:00.000Z', expiresAt: '2026-09-28T00:05:00.000Z', executionEnabled: true,
+      readyItems: [{ simulationItem: plan.items[0], state: 'READY', removalMethod: 'DELETE', currentIdentity: 'identity' }],
+      skippedItems: [], estimatedReclaimableBytes: 100, consequence: 'DELETE permanente somente para allowlist.',
+    }));
+    vi.mocked(window.ncl.executeCleanup).mockResolvedValue({
+      operationId: 'operation', simulationId: 'simulation', targetPath: 'C:\\Work', status: 'COMPLETED',
+      startedAt: '2026-09-28T00:00:00.000Z', completedAt: '2026-09-28T00:00:01.000Z',
+      estimatedReclaimableBytes: 100, actualLogicalBytesRemoved: 100,
+      freeBytesBefore: 1_000, freeBytesAfter: 1_100, observedFreeBytesDelta: 100,
+      completedItems: 1, skippedItems: 0, failedItems: 0, cancelledItems: 0, items: [], auditLogPath: 'audit.jsonl',
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
+    await screen.findByText('Análise concluída');
+    fireEvent.click(screen.getByRole('button', { name: 'Otimização' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar .npm-cache' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar simulação' }));
+    expect(window.ncl.executeCleanup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Revalidar para limpeza' }));
+    await screen.findByText('Pronto para limpar');
+    expect(window.ncl.executeCleanup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar limpeza permanente' }));
+    expect(await screen.findByText('Limpeza concluída')).toBeInTheDocument();
+    expect(screen.getByText(/removido e verificado/)).toBeInTheDocument();
+    expect(window.ncl.executeCleanup).toHaveBeenCalledWith('confirmation-ready');
   });
 });

@@ -2,12 +2,14 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ScanProgress, ScanResult } from '../shared/contracts.js';
+import type { ScanProgress, ScanResult, SimulationPlan } from '../shared/contracts.js';
+import { SafeCleanupExecutor } from '../storage/cleanup/safe-cleanup-executor.js';
 import { WindowsVolumeProvider } from '../storage/volumes/windows-volume-provider.js';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let activeScan: { worker: Worker; cancellationFlag: Int32Array } | null = null;
+let cleanupExecutor: SafeCleanupExecutor | null = null;
 const volumeProvider = new WindowsVolumeProvider();
 
 // Deterministic smoke-test hooks for restricted CI/desktop sandboxes.
@@ -89,7 +91,26 @@ ipcMain.handle('ncl:cancel-scan', () => {
   return true;
 });
 
+ipcMain.handle('ncl:prepare-cleanup', (_event, plan: SimulationPlan) => {
+  if (!cleanupExecutor) throw new Error('Cleanup executor is not initialized');
+  return cleanupExecutor.prepare(plan);
+});
+
+ipcMain.handle('ncl:execute-cleanup', (_event, confirmationId: string) => {
+  if (!cleanupExecutor) throw new Error('Cleanup executor is not initialized');
+  return cleanupExecutor.execute(confirmationId);
+});
+
+ipcMain.handle('ncl:cancel-cleanup', () => cleanupExecutor?.cancel() ?? false);
+
 app.whenReady().then(() => {
+  cleanupExecutor = new SafeCleanupExecutor({
+    auditDirectory: path.join(app.getPath('userData'), 'cleanup-audit'),
+    applicationRoot: path.dirname(process.execPath),
+    repositoryRoot: process.cwd(),
+    protectedRoots: (process.env.NCL_PROTECTED_ROOTS ?? '').split(path.delimiter).filter(Boolean),
+    onProgress: (progress) => mainWindow?.webContents.send('ncl:cleanup-progress', progress),
+  });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

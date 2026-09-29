@@ -6,7 +6,7 @@ import {
   extractOptimizationFindings,
   summarizeOptimization,
 } from '../storage/optimization/recommendation-engine';
-import type { DirectoryAggregation, HotspotCriticality, ScanProgress, ScanResult, SimulationPlan, StorageCategory, VolumeInfo } from '../shared/contracts';
+import type { CleanupConfirmationSummary, CleanupProgress, CleanupReport, DirectoryAggregation, HotspotCriticality, ScanProgress, ScanResult, SimulationPlan, StorageCategory, VolumeInfo } from '../shared/contracts';
 
 type ViewState = 'idle' | 'scanning' | 'complete' | 'cancelled' | 'error';
 
@@ -58,8 +58,14 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [selectedRecommendations, setSelectedRecommendations] = useState<string[]>([]);
   const [simulation, setSimulation] = useState<SimulationPlan | null>(null);
+  const [cleanupConfirmation, setCleanupConfirmation] = useState<CleanupConfirmationSummary | null>(null);
+  const [cleanupProgress, setCleanupProgress] = useState<CleanupProgress | null>(null);
+  const [cleanupReport, setCleanupReport] = useState<CleanupReport | null>(null);
+  const [cleanupError, setCleanupError] = useState<string | null>(null);
+  const [cleaning, setCleaning] = useState(false);
 
   useEffect(() => window.ncl.onScanProgress(setProgress), []);
+  useEffect(() => window.ncl.onCleanupProgress(setCleanupProgress), []);
   useEffect(() => {
     void window.ncl.listVolumes().then(setVolumes).catch(() => setVolumes([]));
   }, []);
@@ -68,6 +74,9 @@ export function App() {
     setError(null);
     setSelectedRecommendations([]);
     setSimulation(null);
+    setCleanupConfirmation(null);
+    setCleanupReport(null);
+    setCleanupProgress(null);
     if (resetSession) {
       setSelectedPath(rootPath);
       setAggregations([]);
@@ -155,18 +164,48 @@ export function App() {
 
   const toggleRecommendation = (recommendationId: string) => {
     setSimulation(null);
+    setCleanupConfirmation(null);
+    setCleanupReport(null);
     setSelectedRecommendations((current) => current.includes(recommendationId)
       ? current.filter((id) => id !== recommendationId)
       : [...current, recommendationId]);
   };
 
-  const simulate = () => setSimulation(createSimulationPlan(optimizationFindings, optimizationRecommendations, selectedRecommendations));
+  const simulate = () => {
+    setCleanupConfirmation(null);
+    setCleanupReport(null);
+    setCleanupError(null);
+    setSimulation(createSimulationPlan(
+      optimizationFindings,
+      optimizationRecommendations,
+      selectedRecommendations,
+      analysis?.targetPath ?? aggregation?.path ?? selectedPath ?? '',
+    ));
+  };
+
+  const prepareCleanup = async () => {
+    if (!simulation) return;
+    setCleanupError(null);
+    try { setCleanupConfirmation(await window.ncl.prepareCleanup(simulation)); }
+    catch (caught) { setCleanupError(caught instanceof Error ? caught.message : String(caught)); }
+  };
+
+  const confirmCleanup = async () => {
+    if (!cleanupConfirmation) return;
+    setCleaning(true);
+    setCleanupError(null);
+    try { setCleanupReport(await window.ncl.executeCleanup(cleanupConfirmation.confirmationId)); }
+    catch (caught) { setCleanupError(caught instanceof Error ? caught.message : String(caught)); }
+    finally { setCleaning(false); setCleanupConfirmation(null); }
+  };
 
   const explore = async (targetPath: string) => {
     if (aggregations.some((item) => samePath(item.path, targetPath))) {
       setRescansAvoided((count) => count + 1);
       setSelectedRecommendations([]);
       setSimulation(null);
+      setCleanupConfirmation(null);
+      setCleanupReport(null);
       setExploredPath(targetPath);
       return;
     }
@@ -376,12 +415,44 @@ export function App() {
                       {simulation.items.length > 0 && <ol>{simulation.items.map((item) => <li key={item.recommendationId}><span title={item.path}>{item.path}<small>{item.intendedAction} · revalidação obrigatória · {item.ruleId} v{item.ruleVersion}</small></span><strong>{formatKnownBytes(item.reclaimableBytes)}</strong></li>)}</ol>}
                       {simulation.warnings.map((warning) => <p className="warning" key={warning}>{warning}</p>)}
                       {(simulation.protectedItems.length > 0 || simulation.skippedItems.length > 0) && <p className="safety-note">Protegidos: {simulation.protectedItems.length} · não incluídos por evidência insuficiente: {simulation.skippedItems.length}.</p>}
+                      {!cleanupConfirmation && !cleanupReport && <button type="button" onClick={() => void prepareCleanup()}>Revalidar para limpeza</button>}
                     </section>
                   )}
+                  {cleanupConfirmation && (
+                    <section className="cleanup-confirmation" aria-label="Confirmação de limpeza">
+                      <span className="preview-badge">CONFIRMAÇÃO ÚNICA</span>
+                      <h4>Pronto para limpar</h4>
+                      <p><strong>{cleanupConfirmation.readyItems.length.toLocaleString('pt-BR')} arquivos</strong> · {formatBytes(cleanupConfirmation.estimatedReclaimableBytes)} estimados.</p>
+                      <p>{cleanupConfirmation.consequence}</p>
+                      <p>Alterados desde a análise: {cleanupConfirmation.skippedItems.filter((item) => item.state === 'STALE').length} · outros ignorados: {cleanupConfirmation.skippedItems.filter((item) => item.state !== 'STALE').length}.</p>
+                      {!cleanupConfirmation.executionEnabled && <p className="warning">Execução desabilitada pelo kill switch global. A simulação permanece disponível.</p>}
+                      <div className="confirmation-actions">
+                        <button className="secondary" type="button" onClick={() => setCleanupConfirmation(null)}>Cancelar</button>
+                        <button className="danger" type="button" disabled={!cleanupConfirmation.executionEnabled || cleanupConfirmation.readyItems.length === 0} onClick={() => void confirmCleanup()}>Confirmar limpeza permanente</button>
+                      </div>
+                    </section>
+                  )}
+                  {cleaning && cleanupProgress && (
+                    <section className="cleanup-progress" aria-live="assertive">
+                      <h4>Limpando…</h4>
+                      <p>Concluídos {cleanupProgress.completed} · Ignorados {cleanupProgress.skipped} · Falharam {cleanupProgress.failed} de {cleanupProgress.total}.</p>
+                      <button className="secondary" type="button" onClick={() => void window.ncl.cancelCleanup()}>Cancelar limpeza</button>
+                    </section>
+                  )}
+                  {cleanupReport && (
+                    <section className="cleanup-report" aria-label="Resultado da limpeza">
+                      <h4>{cleanupReport.status === 'COMPLETED' ? 'Limpeza concluída' : cleanupReport.status === 'CANCELLED' ? 'Limpeza cancelada' : 'Limpeza concluída parcialmente'}</h4>
+                      <p>{cleanupReport.completedItems} concluídos · {cleanupReport.skippedItems} ignorados · {cleanupReport.failedItems} falharam.</p>
+                      <p>Tamanho lógico estimado: {formatBytes(cleanupReport.estimatedReclaimableBytes)} · removido e verificado: {formatBytes(cleanupReport.actualLogicalBytesRemoved)}.</p>
+                      <p>Espaço livre antes: {formatKnownBytes(cleanupReport.freeBytesBefore)} · depois: {formatKnownBytes(cleanupReport.freeBytesAfter)} · variação observada: {formatKnownBytes(cleanupReport.observedFreeBytesDelta)}.</p>
+                      <p className="safety-note" title={cleanupReport.auditLogPath}>Relatório de auditoria local registrado.</p>
+                    </section>
+                  )}
+                  {cleanupError && <p className="error">{cleanupError}</p>}
                 </div>
               )}
               <p className="session-stats">Reanálises evitadas nesta sessão: {rescansAvoided.toLocaleString('pt-BR')}</p>
-              <p className="safety-note">Somente análise. Nenhum arquivo foi alterado, movido, hidratado deliberadamente ou removido.</p>
+              <p className="safety-note">Análise e simulação são read-only. Limpeza só ocorre após revalidação, allowlist, kill switch e confirmação explícita.</p>
               {state !== 'scanning' && <><button type="button" onClick={() => selectedPath && void scan(selectedPath, true)}>Analisar novamente</button>{' '}</>}
               <button className="secondary" type="button" onClick={() => void chooseAndScan()}>Analisar outra pasta</button>
             </div>

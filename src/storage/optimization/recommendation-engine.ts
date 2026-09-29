@@ -301,6 +301,7 @@ export function createSimulationPlan(
   findings: readonly OptimizationFinding[],
   recommendations: readonly OptimizationRecommendation[],
   selectedRecommendationIds: readonly string[],
+  targetPath: string,
 ): SimulationPlan {
   const selected = new Set(selectedRecommendationIds);
   const selectedRecommendations = recommendations.filter((recommendation) => selected.has(recommendation.id));
@@ -326,11 +327,13 @@ export function createSimulationPlan(
     identityEvidence: `${normalized(finding.path)}|${finding.logicalBytes}|${finding.modifiedAt ?? 'unknown-date'}`,
     ruleId: recommendation.ruleId, ruleVersion: recommendation.ruleVersion, risk: recommendation.risk,
     intendedAction: recommendation.suggestedAction, reclaimableBytes: recommendation.reclaimableBytes,
+    findingKind: finding.kind, category: finding.category, context: finding.context,
+    classificationEvidence: finding.classificationEvidence, confidence: finding.confidence, complete: finding.complete,
   })).sort((left, right) => left.path.localeCompare(right.path));
   const potentialReclaimableBytes = knownSumOrUnknown(items.map((item) => item.reclaimableBytes));
   return {
-    id: stableId('simulation', items.map((item) => item.recommendationId).join('|')),
-    mode: 'PREVIEW_ONLY', items,
+    id: stableId('simulation', `${normalized(targetPath)}|${items.map((item) => item.recommendationId).join('|')}`),
+    mode: 'PREVIEW_ONLY', targetPath, items,
     affectedBytes: items.reduce((sum, item) => sum + item.expectedLogicalBytes, 0),
     potentialReclaimableBytes, warnings: [...warnings], protectedItems, skippedItems, requiresRevalidation: true,
   };
