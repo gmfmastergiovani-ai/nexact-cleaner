@@ -77,6 +77,36 @@ export type FileContextId =
   | 'DEVELOPMENT'
   | 'UNKNOWN';
 export type SignatureStatus = 'VALID_SIGNED' | 'SIGNED_INVALID_OR_UNTRUSTED' | 'UNSIGNED' | 'UNKNOWN' | 'NOT_APPLICABLE';
+export type KnowledgeSource = 'NCL_BUILTIN_KNOWLEDGE' | 'OFFICIAL_DOCUMENTATION' | 'WEB_RESEARCH' | 'AI_ANALYSIS';
+export type KnowledgeCategory =
+  | 'SYSTEM_COMPONENT'
+  | 'APPLICATION_COMPONENT'
+  | 'APPLICATION_CACHE'
+  | 'INSTALLER'
+  | 'DEVELOPMENT_DEPENDENCY'
+  | 'VIRTUAL_DISK'
+  | 'EMULATOR_COMPONENT'
+  | 'SNAPSHOT'
+  | 'USER_DATA'
+  | 'RECYCLE_BIN_ITEM'
+  | 'DOWNLOAD_PACKAGE'
+  | 'UNKNOWN';
+export type FunctionalRole =
+  | 'REQUIRED_RUNTIME'
+  | 'USER_DATA'
+  | 'CACHE'
+  | 'INSTALLER'
+  | 'DEPENDENCY'
+  | 'SNAPSHOT'
+  | 'SYSTEM_IMAGE'
+  | 'VIRTUAL_DISK'
+  | 'MODEL_DATA'
+  | 'PACKAGE'
+  | 'UNKNOWN';
+export type RecognitionStatus = 'RECOGNIZED' | 'PROBABLE' | 'AMBIGUOUS' | 'UNKNOWN';
+export type RecognitionField = 'NAME' | 'PATH' | 'EXTENSION' | 'CONTEXT' | 'APPLICATION_ID' | 'CATEGORY' | 'PRODUCT_NAME' | 'EVIDENCE_CODE';
+export type RecognitionOperator = 'EQUALS' | 'MATCHES' | 'INCLUDES' | 'NOT_MATCHES';
+export type EvidenceHierarchyLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export type RecommendationType =
   | 'REVIEW'
   | 'CLEAN_CANDIDATE'
@@ -257,6 +287,77 @@ export interface ApplicationContext {
   confidence: InspectionConfidence;
 }
 
+export interface RecognitionCondition {
+  field: RecognitionField;
+  operator: RecognitionOperator;
+  value: string;
+  weight: number;
+  hierarchy: EvidenceHierarchyLevel;
+  description: string;
+  required?: boolean;
+  contextual?: boolean;
+}
+
+export interface KnowledgeEntry {
+  id: string;
+  version: number;
+  source: KnowledgeSource;
+  canonicalName: string;
+  category: KnowledgeCategory;
+  technology: string;
+  vendor: string | 'unknown';
+  description: string;
+  typicalPurpose: string;
+  componentRole: FunctionalRole;
+  recognitionRules: readonly RecognitionCondition[];
+  requiredEvidence: readonly string[];
+  supportingEvidence: readonly string[];
+  conflictingEvidence: readonly RecognitionCondition[];
+  confidencePolicy: {
+    highMinimumScore: number;
+    mediumMinimumScore: number;
+    requireContextForHigh: boolean;
+  };
+  unknowns: readonly string[];
+}
+
+export interface WeightedRecognitionEvidence {
+  field: RecognitionField;
+  hierarchy: EvidenceHierarchyLevel;
+  weight: number;
+  description: string;
+  value: string;
+}
+
+export interface RecognitionResult {
+  knowledgeId: string | 'unknown';
+  knowledgeVersion: number | 'unknown';
+  candidateKnowledgeIds: readonly string[];
+  canonicalName: string;
+  description: string;
+  technology: string | 'unknown';
+  vendor: string | 'unknown';
+  category: KnowledgeCategory;
+  componentRole: FunctionalRole;
+  typicalPurpose: string | 'unknown';
+  evidence: readonly WeightedRecognitionEvidence[];
+  conflictingEvidence: readonly WeightedRecognitionEvidence[];
+  confidence: InspectionConfidence;
+  status: RecognitionStatus;
+  contexts: {
+    application: ApplicationContext | 'unknown';
+    location: { id: FileContextId; label: string };
+    state: StorageAvailability;
+  };
+  unknowns: readonly string[];
+  performance: {
+    registryMatchingMs: number;
+    evidenceEvaluationMs: number;
+    totalMs: number;
+  };
+  recommendation: 'NOT_PROVIDED';
+}
+
 export interface FileInspectionRequest {
   path: string;
   known?: {
@@ -322,6 +423,7 @@ export interface FileInspection {
     contextResolutionMs: number;
   };
   recommendation: 'NOT_PROVIDED';
+  recognition?: RecognitionResult;
 }
 
 export interface CategoryAnalysis {

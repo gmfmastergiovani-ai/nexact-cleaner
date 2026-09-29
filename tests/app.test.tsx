@@ -37,6 +37,13 @@ const inspectionResult: FileInspection = {
   evidence: [{ type: 'KNOWN_LOCATION', code: 'LOCATION_DEVELOPMENT', detail: 'Projeto ou artefato de desenvolvimento' }], confidence: 'LOW',
   protection: { state: 'READ_ONLY_INSPECTION', reasons: ['Inspector somente leitura.'] }, unknowns: ['application'],
   performance: { totalMs: 2, metadataRetrievalMs: 1, signatureVerificationMs: 0, contextResolutionMs: 1 }, recommendation: 'NOT_PROVIDED',
+  recognition: {
+    knowledgeId: 'CUSTOM_BUNDLE', knowledgeVersion: 1, candidateKnowledgeIds: ['CUSTOM_BUNDLE'], canonicalName: 'JavaScript application bundle', description: 'Bundle gerado para uma aplicação web.',
+    technology: 'JavaScript', vendor: 'unknown', category: 'DEVELOPMENT_DEPENDENCY', componentRole: 'DEPENDENCY', typicalPurpose: 'Entregar código compilado da aplicação.',
+    evidence: [{ field: 'PATH', hierarchy: 2, weight: 80, description: 'Diretório dist conhecido.', value: 'C:\\Demo\\dist' }], conflictingEvidence: [],
+    confidence: 'HIGH', status: 'RECOGNIZED', contexts: { application: 'unknown', location: { id: 'DEVELOPMENT', label: 'Projeto ou artefato de desenvolvimento' }, state: 'LOCAL' },
+    unknowns: ['vendor'], performance: { registryMatchingMs: 0.1, evidenceEvaluationMs: 0.1, totalMs: 0.2 }, recommendation: 'NOT_PROVIDED',
+  },
 };
 
 describe('NEXACT Storage desktop UI', () => {
@@ -141,6 +148,10 @@ describe('NEXACT Storage desktop UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
     expect(await screen.findByRole('dialog', { name: 'bundle.js' })).toBeInTheDocument();
     expect(window.ncl.inspectFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'C:\\Demo\\dist\\bundle.js' }));
+    expect(screen.getByText('O QUE É ESTE ARQUIVO?')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'JavaScript application bundle' })).toBeInTheDocument();
+    expect(screen.getByText('Reconhecido')).toBeInTheDocument();
+    expect(screen.getByText('Entregar código compilado da aplicação.')).toBeInTheDocument();
     expect(screen.getByText('LOCATION DEVELOPMENT')).toBeInTheDocument();
     expect(screen.getByText('Ainda não há recomendação de exclusão.')).toBeInTheDocument();
     expect(screen.getByText(/Toda a inspeção permaneceu local/)).toBeInTheDocument();

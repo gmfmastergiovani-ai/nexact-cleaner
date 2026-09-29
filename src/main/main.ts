@@ -6,6 +6,7 @@ import type { FileInspectionRequest, ScanProgress, ScanResult, SimulationPlan } 
 import { SafeCleanupExecutor } from '../storage/cleanup/safe-cleanup-executor.js';
 import { WindowsVolumeProvider } from '../storage/volumes/windows-volume-provider.js';
 import { FileInspector } from '../storage/inspection/file-inspector.js';
+import { RecognitionEngine } from '../storage/recognition/recognition-engine.js';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
@@ -13,6 +14,7 @@ let activeScan: { worker: Worker; cancellationFlag: Int32Array } | null = null;
 let cleanupExecutor: SafeCleanupExecutor | null = null;
 const volumeProvider = new WindowsVolumeProvider();
 const fileInspector = new FileInspector();
+const recognitionEngine = new RecognitionEngine();
 
 // Deterministic smoke-test hooks for restricted CI/desktop sandboxes.
 if (process.env.NCL_USER_DATA_PATH) app.setPath('userData', path.resolve(process.env.NCL_USER_DATA_PATH));
@@ -54,7 +56,10 @@ ipcMain.handle('ncl:select-folder', async () => {
 });
 
 ipcMain.handle('ncl:list-volumes', () => volumeProvider.list());
-ipcMain.handle('ncl:inspect-file', (_event, request: FileInspectionRequest) => fileInspector.inspect(request));
+ipcMain.handle('ncl:inspect-file', async (_event, request: FileInspectionRequest) => {
+  const inspection = await fileInspector.inspect(request);
+  return { ...inspection, recognition: recognitionEngine.recognize(inspection) };
+});
 
 ipcMain.handle('ncl:start-scan', async (_event, rootPath: string): Promise<ScanResult> => {
   if (activeScan) throw new Error('A scan is already running');
