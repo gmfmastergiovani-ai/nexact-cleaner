@@ -78,6 +78,23 @@ describe('StorageAnalyzer', () => {
     expect(analyzer.finalize(true).largeFiles.map((file) => file.name)).toEqual(['largest.vhdx', 'larger.vhdx']);
   });
 
+  it('ranks the 100 MB, 500 MB, 1 GB, and 5 GB validation boundaries without integer truncation', () => {
+    const MiB = 1024 ** 2;
+    const GiB = 1024 ** 3;
+    const analyzer = new StorageAnalyzer('root', { largeFileThresholdBytes: 100 * MiB, maxLargeFiles: 10 });
+    analyzer.observeFile('root\\below.iso', 100 * MiB - 1);
+    analyzer.observeFile('root\\at-100mb.iso', 100 * MiB);
+    analyzer.observeFile('root\\at-500mb.iso', 500 * MiB);
+    analyzer.observeFile('root\\at-1gb.vhdx', GiB);
+    analyzer.observeFile('root\\at-5gb.vhdx', 5 * GiB);
+    expect(analyzer.finalize(true).largeFiles.map(({ name, path, logicalBytes, category }) => ({ name, path, logicalBytes, category }))).toEqual([
+      { name: 'at-5gb.vhdx', path: 'root\\at-5gb.vhdx', logicalBytes: 5 * GiB, category: 'DISK_IMAGES' },
+      { name: 'at-1gb.vhdx', path: 'root\\at-1gb.vhdx', logicalBytes: GiB, category: 'DISK_IMAGES' },
+      { name: 'at-500mb.iso', path: 'root\\at-500mb.iso', logicalBytes: 500 * MiB, category: 'DISK_IMAGES' },
+      { name: 'at-100mb.iso', path: 'root\\at-100mb.iso', logicalBytes: 100 * MiB, category: 'DISK_IMAGES' },
+    ]);
+  });
+
   it('calculates category percentages only for complete analysis', () => {
     const analyzer = new StorageAnalyzer('root');
     analyzer.observeFile('root\\document.pdf', 25);
