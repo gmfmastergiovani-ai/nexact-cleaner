@@ -7,10 +7,11 @@
 3. **NCL-01 Disk/Storage Scanner — PASS** — volumes, streaming com `opendir`, metadados Windows, cancelamento e validação real.
 4. **NCL-02 Critical Point Finder — PASS** — hotspots auditáveis, insight progressivo, drill-down e cache de agregações.
 5. **NCL-03 Storage Analyzer — PASS** — classificação determinística, categorias, extensões, Large Files e análise por hotspot.
-6. **NCL-04 Optimization & Safe Cleanup Engine** — recomendações, revisão e ações protegidas auditáveis.
-7. **NCL-05 Desktop Storage UI** — experiência completa do recorte V1.
-8. **NCL-06 Real Storage Validation** — cenários, volumes e performance representativos.
-9. **NCL-07 Early Access** — distribuição controlada e feedback.
+6. **NCL-04A Optimization & Cleanup Recommendation Engine — PASS** — recomendações versionadas, riscos, evidência e simulação read-only.
+7. **NCL-04B Safe Cleanup Execution** — execução protegida, revalidação, confirmação e rollback.
+8. **NCL-05 Desktop Storage UI** — experiência completa do recorte V1.
+9. **NCL-06 Real Storage Validation** — cenários, volumes e performance representativos.
+10. **NCL-07 Early Access** — distribuição controlada e feedback.
 
 ## Backlog pós-V1
 

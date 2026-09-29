@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createDiagnosis } from '../disk/critical-point-finder';
-import type { DirectoryAggregation, HotspotCriticality, ScanProgress, ScanResult, StorageCategory, VolumeInfo } from '../shared/contracts';
+import {
+  buildOptimizationRecommendations,
+  createSimulationPlan,
+  extractOptimizationFindings,
+  summarizeOptimization,
+} from '../storage/optimization/recommendation-engine';
+import type { DirectoryAggregation, HotspotCriticality, ScanProgress, ScanResult, SimulationPlan, StorageCategory, VolumeInfo } from '../shared/contracts';
 
 type ViewState = 'idle' | 'scanning' | 'complete' | 'cancelled' | 'error';
 
@@ -27,6 +33,15 @@ const categoryLabels: Record<StorageCategory, string> = {
   CACHE: 'Cache', DEVELOPMENT: 'Desenvolvimento', EXECUTABLES: 'Executáveis',
   DISK_IMAGES: 'Imagens de disco / discos virtuais', DATABASES: 'Bancos de dados', OTHER: 'Outros',
 };
+const recommendationLabels = {
+  REVIEW: 'Revisar', CLEAN_CANDIDATE: 'Candidato à limpeza', OPTIMIZATION_CANDIDATE: 'Candidato à otimização',
+  RECREATABLE_CANDIDATE: 'Recriável', PROTECTED: 'Protegido', INSUFFICIENT_EVIDENCE: 'Evidência insuficiente',
+} as const;
+const riskLabels = { LOW: 'Baixo', REVIEW: 'Revisão', HIGH: 'Alto', UNKNOWN: 'Desconhecido' } as const;
+const reversibilityLabels = {
+  RECREATABLE: 'Recriável após reinstalação/recomputação', REVERSIBLE_WITH_BACKUP: 'Reversível somente com cópia ou movimentação controlada',
+  NOT_GUARANTEED: 'Não garantida', NOT_APPLICABLE: 'Não aplicável nesta recomendação',
+} as const;
 
 export function App() {
   const [state, setState] = useState<ViewState>('idle');
@@ -35,12 +50,14 @@ export function App() {
   const [exploredPath, setExploredPath] = useState<string | null>(null);
   const [aggregations, setAggregations] = useState<DirectoryAggregation[]>([]);
   const [rescansAvoided, setRescansAvoided] = useState(0);
-  const [viewMode, setViewMode] = useState<'location' | 'content'>('location');
+  const [viewMode, setViewMode] = useState<'location' | 'content' | 'optimization'>('location');
   const [selectedCategory, setSelectedCategory] = useState<StorageCategory | null>(null);
   const [largeThreshold, setLargeThreshold] = useState(100 * 1024 ** 2);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedRecommendations, setSelectedRecommendations] = useState<string[]>([]);
+  const [simulation, setSimulation] = useState<SimulationPlan | null>(null);
 
   useEffect(() => window.ncl.onScanProgress(setProgress), []);
   useEffect(() => {
@@ -49,6 +66,8 @@ export function App() {
 
   const scan = async (rootPath: string, resetSession = true) => {
     setError(null);
+    setSelectedRecommendations([]);
+    setSimulation(null);
     if (resetSession) {
       setSelectedPath(rootPath);
       setAggregations([]);
@@ -120,10 +139,34 @@ export function App() {
     ?? analysis?.categories.find((item) => item.logicalBytes > 0)
     ?? null;
   const visibleLargeFiles = analysis?.largeFiles.filter((file) => file.logicalBytes >= largeThreshold) ?? [];
+  const optimizationFindings = useMemo(
+    () => extractOptimizationFindings(analysis, aggregation ? [aggregation] : []),
+    [analysis, aggregation],
+  );
+  const optimizationRecommendations = useMemo(
+    () => buildOptimizationRecommendations(optimizationFindings),
+    [optimizationFindings],
+  );
+  const optimizationSummary = useMemo(
+    () => summarizeOptimization(optimizationFindings, optimizationRecommendations),
+    [optimizationFindings, optimizationRecommendations],
+  );
+  const findingsById = useMemo(() => new Map(optimizationFindings.map((finding) => [finding.id, finding])), [optimizationFindings]);
+
+  const toggleRecommendation = (recommendationId: string) => {
+    setSimulation(null);
+    setSelectedRecommendations((current) => current.includes(recommendationId)
+      ? current.filter((id) => id !== recommendationId)
+      : [...current, recommendationId]);
+  };
+
+  const simulate = () => setSimulation(createSimulationPlan(optimizationFindings, optimizationRecommendations, selectedRecommendations));
 
   const explore = async (targetPath: string) => {
     if (aggregations.some((item) => samePath(item.path, targetPath))) {
       setRescansAvoided((count) => count + 1);
+      setSelectedRecommendations([]);
+      setSimulation(null);
       setExploredPath(targetPath);
       return;
     }
@@ -204,7 +247,7 @@ export function App() {
             <div className="results">
               <div className="results-heading">
                 <div>
-                  <h3>{viewMode === 'location' ? 'Pontos de maior consumo' : 'Análise de armazenamento'}</h3>
+                  <h3>{viewMode === 'location' ? 'Pontos de maior consumo' : viewMode === 'content' ? 'Análise de armazenamento' : 'Recomendações de otimização e limpeza'}</h3>
                   <p>{diagnosis.targetPath}</p>
                 </div>
                 {diagnosis.completeness === 'PARTIAL' && <span className="warning">Análise parcial<small>Resultado parcial e incompleto</small></span>}
@@ -217,6 +260,7 @@ export function App() {
               <div className="view-toggle" aria-label="Modo de análise">
                 <button className={viewMode === 'location' ? 'active' : ''} type="button" onClick={() => setViewMode('location')}>Localização</button>
                 <button className={viewMode === 'content' ? 'active' : ''} type="button" onClick={() => setViewMode('content')}>Conteúdo</button>
+                <button className={viewMode === 'optimization' ? 'active' : ''} type="button" onClick={() => setViewMode('optimization')}>Otimização</button>
               </div>
               {diagnosis.breadcrumbs.length > 1 && (
                 <div className="navigation-actions">
@@ -281,6 +325,59 @@ export function App() {
                     <div><h5>Por quantidade</h5><ol>{analysis.extensionsByCount.slice(0, 10).map((extension) => <li key={extension.extension ?? '<none>'}><span>{extension.extension ? `.${extension.extension}` : 'Sem extensão'}</span><strong>{extension.files.toLocaleString('pt-BR')}</strong></li>)}</ol></div>
                   </section>
                   <p className="safety-note">Classificação informativa. Grande, temporário, cache ou desenvolvimento não significa descartável. Nenhuma ação será realizada.</p>
+                </div>
+              )}
+              {viewMode === 'optimization' && (
+                <div className="optimization-analysis">
+                  <div className="recommendation-intro">
+                    <p className="eyebrow">ANÁLISE → RECOMENDAÇÃO → SIMULAÇÃO</p>
+                    <h4>Entenda o ganho possível antes de decidir.</h4>
+                    <p>As recomendações usam somente os dados já analisados. Espaço recuperável aparece apenas quando há evidência explícita; caso contrário, permanece desconhecido.</p>
+                  </div>
+                  <div className="optimization-summary" aria-label="Resumo das recomendações">
+                    <div><span>Baixo risco estimado</span><strong>{formatKnownBytes(optimizationSummary.lowRiskBytes)}</strong></div>
+                    <div><span>Revisão manual</span><strong>{formatBytes(optimizationSummary.reviewBytes)}</strong></div>
+                    <div><span>Recriável estimado</span><strong>{formatKnownBytes(optimizationSummary.recreatableBytes)}</strong></div>
+                    <div><span>Otimização / mover</span><strong>{formatBytes(optimizationSummary.organizationBytes)}</strong></div>
+                    <div><span>Protegido</span><strong>{formatBytes(optimizationSummary.protectedBytes)}</strong></div>
+                  </div>
+                  {optimizationRecommendations.length === 0 ? <p className="empty">Nenhuma recomendação foi produzida neste nível.</p> : (
+                    <div className="recommendations">
+                      {optimizationRecommendations.map((recommendation) => {
+                        const finding = findingsById.get(recommendation.findingId);
+                        if (!finding) return null;
+                        const selectable = recommendation.type !== 'PROTECTED' && recommendation.type !== 'INSUFFICIENT_EVIDENCE';
+                        return (
+                          <article className={`recommendation-card risk-${recommendation.risk.toLocaleLowerCase()}`} key={recommendation.id}>
+                            <label>
+                              <input type="checkbox" aria-label={`Selecionar ${finding.name}`} checked={selectedRecommendations.includes(recommendation.id)} disabled={!selectable} onChange={() => toggleRecommendation(recommendation.id)} />
+                              <span><strong>{finding.name}</strong><small title={finding.path}>{finding.path}</small></span>
+                            </label>
+                            <div className="recommendation-tags"><span>{categoryLabels[finding.category]}</span><span>{recommendationLabels[recommendation.type]}</span><span>Risco: {riskLabels[recommendation.risk]}</span><span>Confiança: {recommendation.confidence}</span><span>{formatBytes(recommendation.affectedBytes)}</span></div>
+                            <p><strong>Por quê:</strong> {recommendation.reason}</p>
+                            <p><strong>Evidência:</strong> {recommendation.evidence.join(' · ')}</p>
+                            <p><strong>Consequência:</strong> {recommendation.consequence}</p>
+                            <p><strong>Pode ser recriado?</strong> {reversibilityLabels[recommendation.futureReversibility]}</p>
+                            <p><strong>Espaço recuperável:</strong> {formatKnownBytes(recommendation.reclaimableBytes)} · regra {recommendation.ruleId} v{recommendation.ruleVersion}</p>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="simulation-actions">
+                    <button type="button" disabled={selectedRecommendations.length === 0} onClick={simulate}>Gerar simulação</button>
+                    <p>Nenhuma ação foi realizada. A simulação não move nem remove arquivos.</p>
+                  </div>
+                  {simulation && (
+                    <section className="simulation-plan" aria-label="Plano de simulação">
+                      <span className="preview-badge">PREVIEW_ONLY</span>
+                      <h4>Plano de simulação</h4>
+                      <p>{simulation.items.length.toLocaleString('pt-BR')} itens · {formatBytes(simulation.affectedBytes)} afetados · {formatKnownBytes(simulation.potentialReclaimableBytes)} potencialmente recuperáveis.</p>
+                      {simulation.items.length > 0 && <ol>{simulation.items.map((item) => <li key={item.recommendationId}><span title={item.path}>{item.path}<small>{item.intendedAction} · revalidação obrigatória · {item.ruleId} v{item.ruleVersion}</small></span><strong>{formatKnownBytes(item.reclaimableBytes)}</strong></li>)}</ol>}
+                      {simulation.warnings.map((warning) => <p className="warning" key={warning}>{warning}</p>)}
+                      {(simulation.protectedItems.length > 0 || simulation.skippedItems.length > 0) && <p className="safety-note">Protegidos: {simulation.protectedItems.length} · não incluídos por evidência insuficiente: {simulation.skippedItems.length}.</p>}
+                    </section>
+                  )}
                 </div>
               )}
               <p className="session-stats">Reanálises evitadas nesta sessão: {rescansAvoided.toLocaleString('pt-BR')}</p>

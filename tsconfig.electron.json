@@ -10,5 +10,5 @@
     "types": ["node"],
     "sourceMap": true
   },
-  "include": ["src/main", "src/preload", "src/core", "src/disk", "src/shared"]
+  "include": ["src/main", "src/preload", "src/core", "src/disk", "src/shared", "src/storage"]
 }

@@ -47,4 +47,11 @@ describe('storage-manager architecture', () => {
     expect(analyzerSource + classifierSource).not.toMatch(/ActionOperation|Recommendation|reclaimableBytes|\.execute\(/);
     expect(analyzerSource + classifierSource).not.toMatch(/unlink|writeFile|rmSync|rename\(/i);
   });
+
+  it('keeps the recommendation engine browser-safe, preview-only and free from filesystem mutation', async () => {
+    const engineSource = await readFile(path.join(process.cwd(), 'src/storage/optimization/recommendation-engine.ts'), 'utf8');
+    expect(engineSource).not.toMatch(/node:fs|from\s+['"]fs|unlink|writeFile|rmSync|rename\(|shell\.trashItem/i);
+    expect(engineSource).not.toMatch(/ActionOperation|PreviewOnlyActionExecutor|\.execute\(/);
+    expect(engineSource).toMatch(/PREVIEW_ONLY/);
+  });
 });

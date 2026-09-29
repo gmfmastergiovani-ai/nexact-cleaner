@@ -40,6 +40,15 @@ export type ClassificationEvidence =
   | 'NO_EXTENSION'
   | 'UNKNOWN_EXTENSION';
 export type ClassificationRuleOrigin = 'EXTENSION_REGISTRY' | 'CONTEXT_RULE' | 'FALLBACK';
+export type RecommendationType =
+  | 'REVIEW'
+  | 'CLEAN_CANDIDATE'
+  | 'OPTIMIZATION_CANDIDATE'
+  | 'RECREATABLE_CANDIDATE'
+  | 'PROTECTED'
+  | 'INSUFFICIENT_EVIDENCE';
+export type Reclaimability = 'ESTIMATED' | 'CONFIRMED' | 'UNKNOWN' | 'NONE';
+export type FutureReversibility = 'RECREATABLE' | 'REVERSIBLE_WITH_BACKUP' | 'NOT_GUARANTEED' | 'NOT_APPLICABLE';
 
 export const storageActionKinds = [
   'OPTIMIZE',
@@ -229,6 +238,75 @@ export interface StorageAnalysis {
   largeFiles: readonly AnalyzedFile[];
   developmentContexts: readonly DevelopmentContextAnalysis[];
   timeToFirstAnalysisMs: number | null;
+}
+
+export interface OptimizationFinding {
+  id: string;
+  path: string;
+  name: string;
+  kind: 'folder' | 'file';
+  logicalBytes: number;
+  category: StorageCategory;
+  context: string | null;
+  modifiedAt: string | null;
+  classificationEvidence: ClassificationEvidence | 'DIRECTORY_AGGREGATION';
+  confidence: ClassificationConfidence;
+  complete: boolean;
+  itemCount: number;
+}
+
+export interface OptimizationRecommendation {
+  id: string;
+  findingId: string;
+  type: RecommendationType;
+  ruleId: string;
+  ruleVersion: number;
+  reason: string;
+  evidence: readonly string[];
+  confidence: ClassificationConfidence;
+  risk: RiskLevel;
+  affectedBytes: number;
+  reclaimableBytes: KnownOrUnknown;
+  reclaimability: Reclaimability;
+  consequence: string;
+  suggestedAction: StorageActionKind;
+  futureReversibility: FutureReversibility;
+}
+
+export interface OptimizationSummary {
+  lowRiskBytes: KnownOrUnknown;
+  reviewBytes: number;
+  recreatableBytes: KnownOrUnknown;
+  organizationBytes: number;
+  protectedBytes: number;
+  recommendations: number;
+  reclaimableTotalKnown: boolean;
+}
+
+export interface SimulationPlanItem {
+  recommendationId: string;
+  findingId: string;
+  path: string;
+  expectedLogicalBytes: number;
+  expectedModifiedAt: string | null;
+  identityEvidence: string;
+  ruleId: string;
+  ruleVersion: number;
+  risk: RiskLevel;
+  intendedAction: StorageActionKind;
+  reclaimableBytes: KnownOrUnknown;
+}
+
+export interface SimulationPlan {
+  id: string;
+  mode: 'PREVIEW_ONLY';
+  items: readonly SimulationPlanItem[];
+  affectedBytes: number;
+  potentialReclaimableBytes: KnownOrUnknown;
+  warnings: readonly string[];
+  protectedItems: readonly string[];
+  skippedItems: readonly string[];
+  requiresRevalidation: true;
 }
 
 export interface StorageHotspot {

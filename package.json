@@ -16,6 +16,7 @@
     "benchmark:analyzer": "npm run build:electron && node scripts/analyzer-benchmark.mjs",
     "probe:scanner": "npm run build:electron && node scripts/scan-probe.mjs",
     "probe:hotspots": "npm run build:electron && node scripts/critical-point-probe.mjs",
+    "probe:recommendations": "npm run build:electron && node scripts/recommendation-probe.mjs",
     "package:dir": "npm run build && electron-builder --dir",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },

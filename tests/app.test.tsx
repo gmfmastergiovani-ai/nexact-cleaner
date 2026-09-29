@@ -124,4 +124,30 @@ describe('NCL shell', () => {
     expect(screen.getByText(/Grande, temporário, cache ou desenvolvimento não significa descartável/)).toBeInTheDocument();
     expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
   });
+
+  it('shows conservative recommendations and creates only a preview simulation', async () => {
+    vi.mocked(window.ncl.selectFolder).mockResolvedValue('C:\\Work');
+    vi.mocked(window.ncl.startScan).mockResolvedValue({
+      rootPath: 'C:\\Work',
+      metrics: { files: 10, folders: 2, logicalBytes: 1_000, durationMs: 10, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
+      criticalPoints: [
+        { name: 'node_modules', path: 'C:\\Work\\node_modules', kind: 'folder', logicalBytes: 800, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 80, files: 9, folders: 1, complete: true },
+        { name: 'dist', path: 'C:\\Work\\dist', kind: 'folder', logicalBytes: 200, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 20, files: 1, folders: 1, complete: true },
+      ],
+      directoryAggregations: [], errors: [], skippedItems: [], status: 'COMPLETED', complete: true, cancelled: false,
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
+    await screen.findByText('Análise concluída');
+    fireEvent.click(screen.getByRole('button', { name: 'Otimização' }));
+    expect(screen.getByText('Recriável')).toBeInTheDocument();
+    expect(screen.getByText('Evidência insuficiente')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /excluir|remover|limpar agora/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar node_modules' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar simulação' }));
+    expect(screen.getByText('Plano de simulação')).toBeInTheDocument();
+    expect(screen.getByText('PREVIEW_ONLY')).toBeInTheDocument();
+    expect(screen.getByText(/Nenhuma ação foi realizada/)).toBeInTheDocument();
+    expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
+  });
 });
