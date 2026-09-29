@@ -1,203 +1,202 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/renderer/App';
+import type { CleanupProgress, NclApi, ScanResult, StorageAnalysis } from '../src/shared/contracts';
 
-describe('NCL shell', () => {
+const analysis: StorageAnalysis = {
+  targetPath: 'C:\\Demo', logicalBytes: 800_000_000, files: 4, completeness: 'COMPLETE', timeToFirstAnalysisMs: 2, extensionCount: 3,
+  categories: [
+    { category: 'DEVELOPMENT', logicalBytes: 600_000_000, files: 2, percentage: 75, largestFiles: [{ name: 'bundle.js', path: 'C:\\Demo\\dist\\bundle.js', logicalBytes: 500_000_000, extension: 'js', category: 'DEVELOPMENT', context: 'dist', evidence: 'KNOWN_DEVELOPMENT_PATH', confidence: 'HIGH', modifiedAt: null, createdAt: null }] },
+    { category: 'DOCUMENTS', logicalBytes: 100_000_000, files: 1, percentage: 12.5, largestFiles: [] },
+    { category: 'OTHER', logicalBytes: 100_000_000, files: 1, percentage: 12.5, largestFiles: [] },
+  ],
+  extensionsByBytes: [{ extension: 'js', logicalBytes: 500_000_000, files: 1 }, { extension: 'pdf', logicalBytes: 100_000_000, files: 1 }, { extension: null, logicalBytes: 100_000_000, files: 1 }],
+  extensionsByCount: [{ extension: 'js', logicalBytes: 500_000_000, files: 2 }, { extension: 'pdf', logicalBytes: 100_000_000, files: 1 }, { extension: null, logicalBytes: 100_000_000, files: 1 }],
+  largeFiles: [{ name: 'bundle.js', path: 'C:\\Demo\\dist\\bundle.js', logicalBytes: 500_000_000, extension: 'js', category: 'DEVELOPMENT', context: 'dist', evidence: 'KNOWN_DEVELOPMENT_PATH', confidence: 'HIGH', modifiedAt: null, createdAt: null }],
+  developmentContexts: [{ context: 'build/dist', logicalBytes: 600_000_000, files: 2 }],
+};
+
+const completeResult = (overrides: Partial<ScanResult> = {}): ScanResult => ({
+  rootPath: 'C:\\Demo',
+  metrics: { files: 4, folders: 3, logicalBytes: 800_000_000, durationMs: 10, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
+  criticalPoints: [
+    { name: '.npm-cache', path: 'C:\\Demo\\.npm-cache', kind: 'folder', logicalBytes: 300_000_000, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 37.5, files: 1, folders: 1, complete: true },
+    { name: 'node_modules', path: 'C:\\Demo\\node_modules', kind: 'folder', logicalBytes: 200_000_000, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 25, files: 2, folders: 1, complete: true },
+    { name: 'Downloads', path: 'C:\\Demo\\Downloads', kind: 'folder', logicalBytes: 100_000_000, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 12.5, files: 1, folders: 1, complete: true },
+  ],
+  directoryAggregations: [{ path: 'C:\\Demo\\.npm-cache', analyzedBytes: 300_000_000, complete: true, criticalPoints: [{ name: 'package.tmp', path: 'C:\\Demo\\.npm-cache\\package.tmp', kind: 'file', logicalBytes: 300_000_000, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 100, files: 1, folders: 0, complete: true }] }],
+  errors: [], skippedItems: [], status: 'COMPLETED', complete: true, cancelled: false, analysis,
+  ...overrides,
+});
+
+describe('NEXACT Storage desktop UI', () => {
+  let progressListener: ((progress: CleanupProgress) => void) | undefined;
+
   beforeEach(() => {
     window.ncl = {
-      listVolumes: vi.fn().mockResolvedValue([]),
-      selectFolder: vi.fn().mockResolvedValue('C:\\Demo'),
-      startScan: vi.fn().mockResolvedValue({
-        rootPath: 'C:\\Demo',
-        metrics: { files: 1, folders: 1, logicalBytes: 42, durationMs: 10, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
-        criticalPoints: [{ name: 'Data', path: 'C:\\Demo\\Data', kind: 'folder', logicalBytes: 42, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 100 }],
-        directoryAggregations: [], errors: [], skippedItems: [],
-        status: 'COMPLETED', complete: true, cancelled: false,
-      }),
-      cancelScan: vi.fn().mockResolvedValue(true),
+      listVolumes: vi.fn().mockResolvedValue([]), selectFolder: vi.fn().mockResolvedValue('C:\\Demo'),
+      startScan: vi.fn().mockResolvedValue(completeResult()), cancelScan: vi.fn().mockResolvedValue(true),
       onScanProgress: vi.fn().mockReturnValue(() => undefined),
       prepareCleanup: vi.fn().mockRejectedValue(new Error('Cleanup not configured in this test')),
       executeCleanup: vi.fn().mockRejectedValue(new Error('Cleanup not configured in this test')),
-      cancelCleanup: vi.fn().mockResolvedValue(false),
-      onCleanupProgress: vi.fn().mockReturnValue(() => undefined),
-    };
+      cancelCleanup: vi.fn().mockResolvedValue(true),
+      onCleanupProgress: vi.fn().mockImplementation((listener: (progress: CleanupProgress) => void) => { progressListener = listener; return () => undefined; }),
+    } satisfies NclApi;
   });
 
-  it('shows Disk and keeps Cloud as a placeholder', () => {
+  const analyze = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Analisar uma pasta' }));
+    await screen.findByText('Análise concluída');
+  };
+
+  it('uses Storage Manager branding and exposes the full primary navigation', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'Disk' })).toBeInTheDocument();
-    expect(screen.getByText('Em breve')).toBeInTheDocument();
+    expect(screen.getByText('Storage')).toBeInTheDocument();
+    const navigation = screen.getByRole('navigation', { name: 'Navegação principal' });
+    for (const name of ['Visão geral', 'Armazenamento', 'Otimização', 'Histórico']) expect(within(navigation).getByRole('button', { name })).toBeInTheDocument();
+    expect(within(navigation).getByRole('button', { name: /Cloud/ })).toHaveTextContent('Em breve');
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Histórico' }));
+    expect(screen.getByText('Seu histórico ficará aqui.')).toBeInTheDocument();
   });
 
-  it('only scans after explicit folder selection', async () => {
+  it('shows multiple volumes with physical capacity and deterministic usage states', async () => {
+    vi.mocked(window.ncl.listVolumes).mockResolvedValue([
+      { id: 'c', displayName: 'Disco C:', kind: 'VOLUME', medium: 'SSD', location: 'C:\\', availability: 'AVAILABLE', mountPoint: 'C:\\', filesystem: 'NTFS', metrics: { capacityBytes: 1_000, usedBytes: 920, freeBytes: 80, analyzedBytes: 0, reclaimableBytes: 'unknown' } },
+      { id: 'd', displayName: 'Dados D:', kind: 'VOLUME', medium: 'HDD', location: 'D:\\', availability: 'AVAILABLE', mountPoint: 'D:\\', filesystem: 'NTFS', metrics: { capacityBytes: 2_000, usedBytes: 1_000, freeBytes: 1_000, analyzedBytes: 0, reclaimableBytes: 'unknown' } },
+    ]);
+    render(<App />);
+    expect(await screen.findByText('Disco C:')).toBeInTheDocument();
+    expect(screen.getByText('Dados D:')).toBeInTheDocument();
+    expect(screen.getByText('Pouco espaço disponível')).toBeInTheDocument();
+    expect(screen.getByText('Uso confortável')).toBeInTheDocument();
+    expect(screen.getByText('2 volumes')).toBeInTheDocument();
+    expect(screen.getByText('Capacidade física dos volumes detectados pelo Windows.')).toBeInTheDocument();
+  });
+
+  it('starts a scan only after an explicit action', async () => {
     render(<App />);
     expect(window.ncl.startScan).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
-    await waitFor(() => expect(screen.getByText('Análise concluída')).toBeInTheDocument());
+    await analyze();
     expect(window.ncl.startScan).toHaveBeenCalledWith('C:\\Demo');
-    expect(screen.getByText(/Análise e simulação são read-only/)).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma alteração foi feita em seus arquivos.')).toBeInTheDocument();
   });
 
-  it('lists local volumes and scans one only after the user chooses Analyze', async () => {
-    vi.mocked(window.ncl.listVolumes).mockResolvedValue([{
-      id: 'windows-volume:C:', displayName: 'C: System', kind: 'VOLUME', medium: 'UNKNOWN',
-      location: 'C:\\', availability: 'AVAILABLE', mountPoint: 'C:\\', filesystem: 'NTFS',
-      metrics: {
-        capacityBytes: 1_000, usedBytes: 750, freeBytes: 250,
-        analyzedBytes: 0, reclaimableBytes: 'unknown',
-      },
-    }]);
+  it('keeps the scan responsive and delegates cancellation', async () => {
+    vi.mocked(window.ncl.startScan).mockReturnValue(new Promise(() => undefined));
     render(<App />);
-    expect(await screen.findByText('C: System')).toBeInTheDocument();
-    expect(window.ncl.startScan).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Analisar' }));
-    await waitFor(() => expect(window.ncl.startScan).toHaveBeenCalledWith('C:\\'));
+    fireEvent.click(screen.getByRole('button', { name: 'Analisar uma pasta' }));
+    expect(await screen.findByText('Análise em andamento')).toBeInTheDocument();
+    expect(screen.getByText('Local atual')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(window.ncl.cancelScan).toHaveBeenCalledOnce();
   });
 
-  it('labels cancelled scans as partial and incomplete', async () => {
-    vi.mocked(window.ncl.startScan).mockResolvedValue({
-      rootPath: 'C:\\Demo',
-      metrics: { files: 50, folders: 5, logicalBytes: 500, durationMs: 20, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
-      criticalPoints: [], directoryAggregations: [], errors: [], skippedItems: [],
-      status: 'CANCELLED', complete: false, cancelled: true,
-    });
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
-    expect(await screen.findByText('Análise cancelada')).toBeInTheDocument();
-    expect(screen.getByText('Resultado parcial e incompleto')).toBeInTheDocument();
+  it('identifies cancelled results as partial', async () => {
+    vi.mocked(window.ncl.startScan).mockResolvedValue(completeResult({ status: 'CANCELLED', complete: false, cancelled: true, analysis: { ...analysis, completeness: 'PARTIAL', categories: analysis.categories.map((item) => ({ ...item, percentage: 'unknown' as const })) } }));
+    render(<App />); fireEvent.click(screen.getByRole('button', { name: 'Analisar uma pasta' }));
+    expect(await screen.findByText('Resultado parcial')).toBeInTheDocument();
+    expect(screen.getByText(/resultados abaixo são parciais/)).toBeInTheDocument();
   });
 
-  it('drills down with breadcrumbs and reuses a known aggregation', async () => {
-    vi.mocked(window.ncl.startScan).mockResolvedValue({
-      rootPath: 'C:\\Demo',
-      metrics: { files: 2, folders: 2, logicalBytes: 100, durationMs: 10, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
-      criticalPoints: [{ name: 'Data', path: 'C:\\Demo\\Data', kind: 'folder', logicalBytes: 100, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 100, files: 2, folders: 1, complete: true }],
-      directoryAggregations: [{
-        path: 'C:\\Demo\\Data', analyzedBytes: 100, complete: true,
-        criticalPoints: [{ name: 'archive.vhdx', path: 'C:\\Demo\\Data\\archive.vhdx', kind: 'file', logicalBytes: 75, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 75, files: 1, folders: 0, complete: true }],
-      }],
-      errors: [], skippedItems: [], status: 'COMPLETED', complete: true, cancelled: false,
-    });
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
-    await screen.findByText('Análise concluída');
-    fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
-    expect(await screen.findByText('archive.vhdx')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Caminho do diagnóstico' })).toHaveTextContent('Demo › Data');
+  it('navigates the explorer with breadcrumbs and reuses cached aggregations', async () => {
+    render(<App />); await analyze();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Abrir' })[0]);
+    expect((await screen.findAllByText('package.tmp')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('navigation', { name: 'Caminho do armazenamento' })).toHaveTextContent('Demo›.npm-cache');
     expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/Reanálises evitadas nesta sessão: 1/)).toBeInTheDocument();
+    expect(screen.getByText('Reanálises evitadas nesta sessão: 1')).toBeInTheDocument();
   });
 
-  it('scans a drill-down target only when its aggregation is not known', async () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
-    await screen.findByText('Análise concluída');
-    fireEvent.click(screen.getByRole('button', { name: 'Explorar' }));
-    await waitFor(() => expect(window.ncl.startScan).toHaveBeenNthCalledWith(2, 'C:\\Demo\\Data'));
-  });
-
-  it('switches from location to content without rescanning and shows analyzer views', async () => {
-    vi.mocked(window.ncl.startScan).mockResolvedValue({
-      rootPath: 'C:\\Demo',
-      metrics: { files: 3, folders: 1, logicalBytes: 800_000_000, durationMs: 10, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
-      criticalPoints: [], directoryAggregations: [], errors: [], skippedItems: [],
-      status: 'COMPLETED', complete: true, cancelled: false,
-      analysis: {
-        targetPath: 'C:\\Demo', logicalBytes: 800_000_000, files: 3, completeness: 'COMPLETE', timeToFirstAnalysisMs: 2, extensionCount: 3,
-        categories: [
-          { category: 'DEVELOPMENT', logicalBytes: 600_000_000, files: 1, percentage: 75, largestFiles: [{ name: 'bundle.js', path: 'C:\\Demo\\dist\\bundle.js', logicalBytes: 600_000_000, extension: 'js', category: 'DEVELOPMENT', context: 'dist', evidence: 'KNOWN_DEVELOPMENT_PATH', confidence: 'HIGH', modifiedAt: null, createdAt: null }] },
-          { category: 'DOCUMENTS', logicalBytes: 100_000_000, files: 1, percentage: 12.5, largestFiles: [] },
-          { category: 'OTHER', logicalBytes: 100_000_000, files: 1, percentage: 12.5, largestFiles: [] },
-        ],
-        extensionsByBytes: [{ extension: 'js', logicalBytes: 600_000_000, files: 1 }, { extension: 'pdf', logicalBytes: 100_000_000, files: 1 }, { extension: null, logicalBytes: 100_000_000, files: 1 }],
-        extensionsByCount: [{ extension: 'js', logicalBytes: 600_000_000, files: 1 }, { extension: 'pdf', logicalBytes: 100_000_000, files: 1 }, { extension: null, logicalBytes: 100_000_000, files: 1 }],
-        largeFiles: [{ name: 'bundle.js', path: 'C:\\Demo\\dist\\bundle.js', logicalBytes: 600_000_000, extension: 'js', category: 'DEVELOPMENT', context: 'dist', evidence: 'KNOWN_DEVELOPMENT_PATH', confidence: 'HIGH', modifiedAt: null, createdAt: null }],
-        developmentContexts: [{ context: 'build/dist', logicalBytes: 600_000_000, files: 1 }],
-      },
-    });
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
-    await screen.findByText('Análise concluída');
-    fireEvent.click(screen.getByRole('button', { name: 'Conteúdo' }));
-    expect(screen.getByText('Por conteúdo')).toBeInTheDocument();
+  it('switches among categories, large files and extensions without rescanning', async () => {
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Categorias' }));
+    expect(screen.getByRole('heading', { name: 'Categorias' })).toBeInTheDocument();
     expect(screen.getByText('Desenvolvimento')).toBeInTheDocument();
-    expect(screen.getByText('Arquivos grandes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    expect(screen.getByText('Tamanho não significa descarte. Use esta visão para entender e organizar.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Extensões' }));
     expect(screen.getByText('Por espaço')).toBeInTheDocument();
     expect(screen.getByText('Por quantidade')).toBeInTheDocument();
     expect(screen.getAllByText('Sem extensão')).toHaveLength(2);
-    expect(screen.getByText(/Grande, temporário, cache ou desenvolvimento não significa descartável/)).toBeInTheDocument();
     expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
   });
 
-  it('shows conservative recommendations and creates only a preview simulation', async () => {
-    vi.mocked(window.ncl.selectFolder).mockResolvedValue('C:\\Work');
-    vi.mocked(window.ncl.startScan).mockResolvedValue({
-      rootPath: 'C:\\Work',
-      metrics: { files: 10, folders: 2, logicalBytes: 1_000, durationMs: 10, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
-      criticalPoints: [
-        { name: 'node_modules', path: 'C:\\Work\\node_modules', kind: 'folder', logicalBytes: 800, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 80, files: 9, folders: 1, complete: true },
-        { name: 'dist', path: 'C:\\Work\\dist', kind: 'folder', logicalBytes: 200, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 20, files: 1, folders: 1, complete: true },
-      ],
-      directoryAggregations: [], errors: [], skippedItems: [], status: 'COMPLETED', complete: true, cancelled: false,
-    });
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
-    await screen.findByText('Análise concluída');
-    fireEvent.click(screen.getByRole('button', { name: 'Otimização' }));
-    expect(screen.getByText('Recriável')).toBeInTheDocument();
-    expect(screen.getByText('Evidência insuficiente')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /excluir|remover|limpar agora/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar node_modules' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Gerar simulação' }));
-    expect(screen.getByText('Plano de simulação')).toBeInTheDocument();
-    expect(screen.getByText('PREVIEW_ONLY')).toBeInTheDocument();
-    expect(screen.getByText(/Nenhuma ação foi realizada/)).toBeInTheDocument();
-    vi.mocked(window.ncl.prepareCleanup).mockImplementation(async (plan) => ({
-      confirmationId: 'confirmation-disabled', simulationId: plan.id, targetPath: plan.targetPath,
-      createdAt: '2026-09-28T00:00:00.000Z', expiresAt: '2026-09-28T00:05:00.000Z', executionEnabled: false,
-      readyItems: [], skippedItems: [], estimatedReclaimableBytes: 0,
-      consequence: 'DELETE permanente somente para allowlist.',
-    }));
-    fireEvent.click(screen.getByRole('button', { name: 'Revalidar para limpeza' }));
-    expect(await screen.findByText('Pronto para limpar')).toBeInTheDocument();
-    expect(screen.getByText(/kill switch global/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Confirmar limpeza permanente' })).toBeDisabled();
-    expect(window.ncl.startScan).toHaveBeenCalledTimes(1);
+  it('groups optimization guidance and explains every recommendation', async () => {
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver otimizações' }));
+    expect(screen.getByRole('heading', { name: 'Pode liberar espaço' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Potencialmente recriável' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Requer sua revisão' })).toBeInTheDocument();
+    expect(screen.getAllByText('Por que apareceu?').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('O que acontece se eu limpar?').length).toBeGreaterThan(0);
   });
 
-  it('requires explicit confirmation and renders the verified cleanup report', async () => {
-    vi.mocked(window.ncl.selectFolder).mockResolvedValue('C:\\Work');
-    vi.mocked(window.ncl.startScan).mockResolvedValue({
-      rootPath: 'C:\\Work', metrics: { files: 1, folders: 1, logicalBytes: 100, durationMs: 1, errors: 0, skipped: 0, cloudOnlyFiles: 0 },
-      criticalPoints: [{ name: '.npm-cache', path: 'C:\\Work\\.npm-cache', kind: 'folder', logicalBytes: 100, occupiedBytes: 'unknown', availability: 'LOCAL', percentage: 100, files: 1, folders: 1, complete: true }],
-      directoryAggregations: [], errors: [], skippedItems: [], status: 'COMPLETED', complete: true, cancelled: false,
-    });
-    vi.mocked(window.ncl.prepareCleanup).mockImplementation(async (plan) => ({
-      confirmationId: 'confirmation-ready', simulationId: plan.id, targetPath: plan.targetPath,
-      createdAt: '2026-09-28T00:00:00.000Z', expiresAt: '2026-09-28T00:05:00.000Z', executionEnabled: true,
-      readyItems: [{ simulationItem: plan.items[0], state: 'READY', removalMethod: 'DELETE', currentIdentity: 'identity' }],
-      skippedItems: [], estimatedReclaimableBytes: 100, consequence: 'DELETE permanente somente para allowlist.',
-    }));
-    vi.mocked(window.ncl.executeCleanup).mockResolvedValue({
-      operationId: 'operation', simulationId: 'simulation', targetPath: 'C:\\Work', status: 'COMPLETED',
-      startedAt: '2026-09-28T00:00:00.000Z', completedAt: '2026-09-28T00:00:01.000Z',
-      estimatedReclaimableBytes: 100, actualLogicalBytesRemoved: 100,
-      freeBytesBefore: 1_000, freeBytesAfter: 1_100, observedFreeBytesDelta: 100,
-      completedItems: 1, skippedItems: 0, failedItems: 0, cancelledItems: 0, items: [], auditLogPath: 'audit.jsonl',
-    });
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar pasta para análise' }));
-    await screen.findByText('Análise concluída');
-    fireEvent.click(screen.getByRole('button', { name: 'Otimização' }));
+  it('selects only executable LOW recommendations and has no select-all bypass', async () => {
+    render(<App />); await analyze(); fireEvent.click(screen.getByRole('button', { name: 'Ver otimizações' }));
+    expect(screen.getByRole('checkbox', { name: 'Selecionar .npm-cache' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar node_modules' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Downloads' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /selecionar tudo/i })).not.toBeInTheDocument();
+  });
+
+  it('creates a read-only simulation before confirmation', async () => {
+    render(<App />); await analyze(); fireEvent.click(screen.getByRole('button', { name: 'Ver otimizações' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar .npm-cache' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Gerar simulação' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar limpeza' }));
+    expect(screen.getByRole('heading', { name: 'Revisar limpeza' })).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma alteração foi realizada.')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum documento pessoal será removido')).toBeInTheDocument();
+    expect(window.ncl.prepareCleanup).not.toHaveBeenCalled();
+  });
+
+  it('explains the kill switch and disables destructive execution', async () => {
+    vi.mocked(window.ncl.prepareCleanup).mockImplementation(async (plan) => ({ confirmationId: 'disabled', simulationId: plan.id, targetPath: plan.targetPath, createdAt: '', expiresAt: '', executionEnabled: false, readyItems: [], skippedItems: [], estimatedReclaimableBytes: 0, consequence: 'disabled' }));
+    render(<App />); await analyze(); fireEvent.click(screen.getByRole('button', { name: 'Ver otimizações' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar .npm-cache' })); fireEvent.click(screen.getByRole('button', { name: 'Revisar limpeza' })); fireEvent.click(screen.getByRole('button', { name: 'Simular e continuar' }));
+    expect(await screen.findByText('Execução desabilitada')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Excluir arquivos' })).toBeDisabled();
+    expect(screen.getByText(/limpeza foi desativada nesta instalação/)).toBeInTheDocument();
+  });
+
+  it('requires explicit DELETE confirmation and distinguishes final measurements', async () => {
+    vi.mocked(window.ncl.prepareCleanup).mockImplementation(async (plan) => ({ confirmationId: 'ready', simulationId: plan.id, targetPath: plan.targetPath, createdAt: '', expiresAt: '', executionEnabled: true, readyItems: [{ simulationItem: plan.items[0], state: 'READY', removalMethod: 'DELETE', currentIdentity: 'id' }], skippedItems: [], estimatedReclaimableBytes: 300_000_000, consequence: 'DELETE' }));
+    vi.mocked(window.ncl.executeCleanup).mockResolvedValue({ operationId: 'op', simulationId: 'sim', targetPath: 'C:\\Demo', status: 'COMPLETED', startedAt: '', completedAt: '', estimatedReclaimableBytes: 300_000_000, actualLogicalBytesRemoved: 299_000_000, freeBytesBefore: 1_000, freeBytesAfter: 2_000, observedFreeBytesDelta: 1_000, completedItems: 1, skippedItems: 0, failedItems: 0, cancelledItems: 0, items: [], auditLogPath: 'audit.jsonl' });
+    render(<App />); await analyze(); fireEvent.click(screen.getByRole('button', { name: 'Ver otimizações' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar .npm-cache' })); fireEvent.click(screen.getByRole('button', { name: 'Revisar limpeza' })); fireEvent.click(screen.getByRole('button', { name: 'Simular e continuar' }));
+    expect(await screen.findByText('Exclusão permanente')).toBeInTheDocument();
+    expect(screen.getByText(/método DELETE.*não serão enviados para a Lixeira/)).toBeInTheDocument();
     expect(window.ncl.executeCleanup).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Revalidar para limpeza' }));
-    await screen.findByText('Pronto para limpar');
-    expect(window.ncl.executeCleanup).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar limpeza permanente' }));
-    expect(await screen.findByText('Limpeza concluída')).toBeInTheDocument();
-    expect(screen.getByText(/removido e verificado/)).toBeInTheDocument();
-    expect(window.ncl.executeCleanup).toHaveBeenCalledWith('confirmation-ready');
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir arquivos' }));
+    expect(await screen.findByRole('heading', { name: 'Limpeza concluída' })).toBeInTheDocument();
+    expect(screen.getByText('Estimado')).toBeInTheDocument(); expect(screen.getByText('Tamanho lógico removido')).toBeInTheDocument(); expect(screen.getByText('Variação observada no espaço livre')).toBeInTheDocument();
+  });
+
+  it('shows execution progress and cancellation without promising rollback', async () => {
+    vi.mocked(window.ncl.prepareCleanup).mockImplementation(async (plan) => ({ confirmationId: 'ready', simulationId: plan.id, targetPath: plan.targetPath, createdAt: '', expiresAt: '', executionEnabled: true, readyItems: [{ simulationItem: plan.items[0], state: 'READY', removalMethod: 'DELETE', currentIdentity: 'id' }], skippedItems: [], estimatedReclaimableBytes: 300_000_000, consequence: 'DELETE' }));
+    vi.mocked(window.ncl.executeCleanup).mockReturnValue(new Promise(() => undefined));
+    render(<App />); await analyze(); fireEvent.click(screen.getByRole('button', { name: 'Ver otimizações' })); fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar .npm-cache' })); fireEvent.click(screen.getByRole('button', { name: 'Revisar limpeza' })); fireEvent.click(screen.getByRole('button', { name: 'Simular e continuar' })); await screen.findByText('Exclusão permanente'); fireEvent.click(screen.getByRole('button', { name: 'Excluir arquivos' }));
+    progressListener?.({ operationId: 'op', currentPath: 'C:\\Demo\\.npm-cache\\a.tmp', completed: 1, skipped: 1, failed: 0, total: 3, cancelled: false });
+    expect(await screen.findByText('Limpando armazenamento')).toBeInTheDocument();
+    expect(screen.getByText(/Não há rollback/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(window.ncl.cancelCleanup).toHaveBeenCalledOnce();
+  });
+
+  it('translates technical scan errors into a user-facing message', async () => {
+    vi.mocked(window.ncl.startScan).mockRejectedValue(new Error('EACCES: permission denied'));
+    render(<App />); fireEvent.click(screen.getByRole('button', { name: 'Analisar uma pasta' }));
+    expect(await screen.findByText('Permissão insuficiente — nenhuma alteração foi realizada.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('EACCES');
+  });
+
+  it('provides semantic tabs, visible page state and keyboard-focusable controls', async () => {
+    render(<App />);
+    const overview = screen.getByRole('button', { name: 'Visão geral' });
+    expect(overview).toHaveAttribute('aria-current', 'page'); overview.focus(); expect(overview).toHaveFocus();
+    await analyze();
+    const location = screen.getByRole('tab', { name: 'Localização' });
+    expect(location).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(location, { key: 'Tab' });
+    expect(screen.getByRole('tablist', { name: 'Visualizações do armazenamento' })).toBeInTheDocument();
   });
 });

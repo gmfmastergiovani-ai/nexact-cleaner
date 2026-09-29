@@ -9,7 +9,7 @@
 5. **NCL-03 Storage Analyzer — PASS** — classificação determinística, categorias, extensões, Large Files e análise por hotspot.
 6. **NCL-04A Optimization & Cleanup Recommendation Engine — PASS** — recomendações versionadas, riscos, evidência e simulação read-only.
 7. **NCL-04B Safe Cleanup Execution — PASS** — allowlist, revalidação, confirmação, cancelamento, verificação e auditoria local.
-8. **NCL-05 Desktop Storage UI** — experiência completa do recorte V1.
+8. **NCL-05 Desktop Storage UI — PASS** — experiência desktop integrada, progressiva, acessível e homologada visualmente.
 9. **NCL-06 Real Storage Validation** — cenários, volumes e performance representativos.
 10. **NCL-07 Early Access** — distribuição controlada e feedback.
 

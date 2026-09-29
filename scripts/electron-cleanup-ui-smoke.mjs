@@ -1,7 +1,7 @@
 const port = process.env.NCL_SMOKE_PORT ?? '9341';
 const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => response.json());
-const page = pages.find((candidate) => candidate.type === 'page' && candidate.title === 'NEXACT Cleaner');
-if (!page) throw new Error('NEXACT Cleaner page was not found');
+const page = pages.find((candidate) => candidate.type === 'page' && candidate.title === 'NEXACT Storage');
+if (!page) throw new Error('NEXACT Storage page was not found');
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }); });
 
@@ -9,29 +9,29 @@ const expression = `(async () => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const button = (label) => [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === label);
   const waitFor = async (predicate, timeout = 60000) => { const started = Date.now(); while (!predicate()) { if (Date.now() - started > timeout) throw new Error('Cleanup UI smoke timed out'); await sleep(100); } };
-  await waitFor(() => button('Selecionar pasta para análise'));
-  button('Selecionar pasta para análise').click();
+  await waitFor(() => button('Analisar uma pasta'));
+  button('Analisar uma pasta').click();
   await waitFor(() => document.body.innerText.includes('Análise concluída'));
-  button('Otimização').click();
+  button('Ver otimizações').click();
   await waitFor(() => document.body.innerText.includes('ui-smoke.tmp'));
   const checkbox = [...document.querySelectorAll('input[type=checkbox]')].find((item) => !item.disabled);
   if (!checkbox) throw new Error('No executable recommendation checkbox found');
   checkbox.click();
-  button('Gerar simulação').click();
-  await waitFor(() => button('Revalidar para limpeza'));
-  button('Revalidar para limpeza').click();
-  await waitFor(() => document.body.innerText.includes('Pronto para limpar'));
+  button('Revisar limpeza').click();
+  await waitFor(() => button('Simular e continuar'));
+  button('Simular e continuar').click();
+  await waitFor(() => document.body.innerText.includes('Exclusão permanente'));
   const confirmationText = document.body.innerText;
-  const confirm = button('Confirmar limpeza permanente');
+  const confirm = button('Excluir arquivos');
   if (!confirm || confirm.disabled) throw new Error('Explicit confirmation was not enabled');
   confirm.click();
   await waitFor(() => document.body.innerText.includes('Limpeza concluída'));
   const resultText = document.body.innerText;
   return {
-    explicitConfirmation: confirmationText.includes('CONFIRMAÇÃO ÚNICA') && confirmationText.includes('DELETE permanente'),
+    explicitConfirmation: confirmationText.includes('Exclusão permanente') && confirmationText.includes('método DELETE') && confirmationText.includes('Lixeira'),
     completed: resultText.includes('Limpeza concluída'),
-    actualReported: resultText.includes('removido e verificado'),
-    auditReported: resultText.includes('Relatório de auditoria local registrado'),
+    actualReported: resultText.includes('Tamanho lógico removido'),
+    auditReported: resultText.includes('Ver detalhes'),
     bodyText: resultText,
   };
 })()`;

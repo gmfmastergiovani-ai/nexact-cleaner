@@ -6,51 +6,102 @@ import {
   extractOptimizationFindings,
   summarizeOptimization,
 } from '../storage/optimization/recommendation-engine';
-import type { CleanupConfirmationSummary, CleanupProgress, CleanupReport, DirectoryAggregation, HotspotCriticality, ScanProgress, ScanResult, SimulationPlan, StorageCategory, VolumeInfo } from '../shared/contracts';
+import type {
+  CleanupConfirmationSummary,
+  CleanupItemReport,
+  CleanupProgress,
+  CleanupReport,
+  DirectoryAggregation,
+  OptimizationRecommendation,
+  RecommendationType,
+  RiskLevel,
+  ScanProgress,
+  ScanResult,
+  SimulationPlan,
+  StorageCategory,
+  VolumeInfo,
+} from '../shared/contracts';
 
-type ViewState = 'idle' | 'scanning' | 'complete' | 'cancelled' | 'error';
+type ScanState = 'idle' | 'scanning' | 'complete' | 'cancelled' | 'error';
+type Page = 'overview' | 'storage' | 'optimization' | 'history' | 'cloud';
+type StorageView = 'location' | 'categories' | 'large-files' | 'extensions';
+
+const EXECUTABLE_RULES = new Set(['cleanup.known-user-temp@1', 'cleanup.known-package-cache@1']);
+const categoryLabels: Record<StorageCategory, string> = {
+  DOCUMENTS: 'Documentos', IMAGES: 'Imagens', VIDEOS: 'Vídeos', AUDIO: 'Áudio',
+  ARCHIVES: 'Compactados', INSTALLERS: 'Instaladores', TEMPORARY: 'Temporários', CACHE: 'Cache',
+  DEVELOPMENT: 'Desenvolvimento', EXECUTABLES: 'Executáveis', DISK_IMAGES: 'Imagens de disco',
+  DATABASES: 'Bancos de dados', OTHER: 'Outros',
+};
+const riskLabels: Record<RiskLevel, string> = { LOW: 'Baixo risco', REVIEW: 'Requer revisão', HIGH: 'Alto risco', UNKNOWN: 'Não determinado' };
+const groupLabels: Record<RecommendationType, string> = {
+  CLEAN_CANDIDATE: 'Pode liberar espaço', REVIEW: 'Requer sua revisão',
+  RECREATABLE_CANDIDATE: 'Potencialmente recriável', OPTIMIZATION_CANDIDATE: 'Organização',
+  PROTECTED: 'Protegido', INSUFFICIENT_EVIDENCE: 'Protegido',
+};
+const groupOrder: RecommendationType[] = ['CLEAN_CANDIDATE', 'REVIEW', 'RECREATABLE_CANDIDATE', 'OPTIMIZATION_CANDIDATE', 'PROTECTED', 'INSUFFICIENT_EVIDENCE'];
 
 const formatBytes = (bytes: number) => {
   if (bytes === 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const index = Math.min(Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024)), units.length - 1);
   return `${(bytes / 1024 ** index).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${units[index]}`;
 };
-
-const formatKnownBytes = (bytes: number | 'unknown') => bytes === 'unknown' ? 'Desconhecido' : formatBytes(bytes);
-const formatDuration = (milliseconds: number) =>
-  milliseconds < 1000 ? `${milliseconds} ms` : `${(milliseconds / 1000).toFixed(1)} s`;
-
-const criticalityLabels: Record<HotspotCriticality, string> = {
-  NORMAL: 'Normal', RELEVANT: 'Relevante', HIGH_CONSUMPTION: 'Alto consumo',
-  DOMINANT: 'Dominante', UNDETERMINED: 'Análise parcial',
-};
-
+const formatKnownBytes = (bytes: number | 'unknown') => bytes === 'unknown' ? 'Não disponível' : formatBytes(bytes);
+const formatDuration = (milliseconds: number) => milliseconds < 1000 ? `${Math.round(milliseconds)} ms` : `${(milliseconds / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`;
 const samePath = (left: string, right: string) => left.replace(/[\\/]$/, '').toLocaleLowerCase() === right.replace(/[\\/]$/, '').toLocaleLowerCase();
-const categoryLabels: Record<StorageCategory, string> = {
-  DOCUMENTS: 'Documentos', IMAGES: 'Imagens', VIDEOS: 'Vídeos', AUDIO: 'Áudio',
-  ARCHIVES: 'Compactados', INSTALLERS: 'Instaladores', TEMPORARY: 'Temporários',
-  CACHE: 'Cache', DEVELOPMENT: 'Desenvolvimento', EXECUTABLES: 'Executáveis',
-  DISK_IMAGES: 'Imagens de disco / discos virtuais', DATABASES: 'Bancos de dados', OTHER: 'Outros',
+const percent = (used: number | 'unknown', capacity: number | 'unknown') => used === 'unknown' || capacity === 'unknown' || capacity <= 0 ? null : Math.min(100, used / capacity * 100);
+const volumeState = (value: number | null) => value === null || value < 75
+  ? { label: 'Uso confortável', tone: 'normal' }
+  : value < 90 ? { label: 'Atenção ao espaço', tone: 'attention' } : { label: 'Pouco espaço disponível', tone: 'low' };
+
+const friendlyError = (error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/EACCES|EPERM|permission/i.test(message)) return 'Permissão insuficiente — nenhuma alteração foi realizada.';
+  if (/EBUSY|busy|used by another/i.test(message)) return 'Arquivo em uso — ignorado.';
+  if (/stale|changed|modified/i.test(message)) return 'O arquivo mudou desde a análise — ignorado por segurança.';
+  return 'Não foi possível concluir esta etapa. Tente novamente; nenhuma ação adicional foi iniciada.';
 };
-const recommendationLabels = {
-  REVIEW: 'Revisar', CLEAN_CANDIDATE: 'Candidato à limpeza', OPTIMIZATION_CANDIDATE: 'Candidato à otimização',
-  RECREATABLE_CANDIDATE: 'Recriável', PROTECTED: 'Protegido', INSUFFICIENT_EVIDENCE: 'Evidência insuficiente',
-} as const;
-const riskLabels = { LOW: 'Baixo', REVIEW: 'Revisão', HIGH: 'Alto', UNKNOWN: 'Desconhecido' } as const;
-const reversibilityLabels = {
-  RECREATABLE: 'Recriável após reinstalação/recomputação', REVERSIBLE_WITH_BACKUP: 'Reversível somente com cópia ou movimentação controlada',
-  NOT_GUARANTEED: 'Não garantida', NOT_APPLICABLE: 'Não aplicável nesta recomendação',
-} as const;
+
+function Icon({ name }: { name: 'overview' | 'storage' | 'spark' | 'history' | 'cloud' | 'check' | 'folder' }) {
+  const paths = {
+    overview: <><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></>,
+    storage: <><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></>,
+    spark: <path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3Zm7 13 .7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16Z"/>,
+    history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></>,
+    cloud: <path d="M7 18h11a4 4 0 0 0 .7-7.9A7 7 0 0 0 5.4 8.7 4.7 4.7 0 0 0 7 18Z"/>,
+    check: <path d="m5 12 4 4L19 6"/>,
+    folder: <path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z"/>,
+  };
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>;
+}
+
+function VolumeCard({ volume, onAnalyze }: { volume: VolumeInfo; onAnalyze: () => void }) {
+  const usage = percent(volume.metrics.usedBytes, volume.metrics.capacityBytes);
+  const state = volumeState(usage);
+  return (
+    <article className="volume-card">
+      <div className="volume-card__top">
+        <div className="drive-icon" aria-hidden="true"><Icon name="storage" /></div>
+        <div><h3>{volume.displayName}</h3><p>{volume.filesystem === 'unknown' ? 'Sistema de arquivos não identificado' : volume.filesystem} · {volume.mountPoint}</p></div>
+        <span className={`status-badge status-${state.tone}`}>{state.label}</span>
+      </div>
+      <div className="usage-row"><strong>{formatKnownBytes(volume.metrics.usedBytes)}</strong><span>usados de {formatKnownBytes(volume.metrics.capacityBytes)}</span><b>{usage === null ? '—' : `${usage.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`}</b></div>
+      <div className="usage-track" role="progressbar" aria-label={`Utilização de ${volume.displayName}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage === null ? undefined : Math.round(usage)}><span className={state.tone} style={{ width: `${usage ?? 0}%` }} /></div>
+      <div className="volume-card__bottom"><span><i className="legend-dot" />{formatKnownBytes(volume.metrics.freeBytes)} livres</span><button type="button" onClick={onAnalyze}>Analisar armazenamento</button></div>
+    </article>
+  );
+}
 
 export function App() {
-  const [state, setState] = useState<ViewState>('idle');
+  const [page, setPage] = useState<Page>('overview');
+  const [scanState, setScanState] = useState<ScanState>('idle');
   const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [exploredPath, setExploredPath] = useState<string | null>(null);
   const [aggregations, setAggregations] = useState<DirectoryAggregation[]>([]);
   const [rescansAvoided, setRescansAvoided] = useState(0);
-  const [viewMode, setViewMode] = useState<'location' | 'content' | 'optimization'>('location');
+  const [storageView, setStorageView] = useState<StorageView>('location');
   const [selectedCategory, setSelectedCategory] = useState<StorageCategory | null>(null);
   const [largeThreshold, setLargeThreshold] = useState(100 * 1024 ** 2);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
@@ -63,406 +114,229 @@ export function App() {
   const [cleanupReport, setCleanupReport] = useState<CleanupReport | null>(null);
   const [cleanupError, setCleanupError] = useState<string | null>(null);
   const [cleaning, setCleaning] = useState(false);
+  const [showReportDetails, setShowReportDetails] = useState(false);
 
   useEffect(() => window.ncl.onScanProgress(setProgress), []);
   useEffect(() => window.ncl.onCleanupProgress(setCleanupProgress), []);
-  useEffect(() => {
-    void window.ncl.listVolumes().then(setVolumes).catch(() => setVolumes([]));
-  }, []);
+  useEffect(() => { void window.ncl.listVolumes().then(setVolumes).catch(() => setVolumes([])); }, []);
 
+  const resetCleanupFlow = () => {
+    setSelectedRecommendations([]); setSimulation(null); setCleanupConfirmation(null);
+    setCleanupProgress(null); setCleanupReport(null); setCleanupError(null); setShowReportDetails(false);
+  };
   const scan = async (rootPath: string, resetSession = true) => {
-    setError(null);
-    setSelectedRecommendations([]);
-    setSimulation(null);
-    setCleanupConfirmation(null);
-    setCleanupReport(null);
-    setCleanupProgress(null);
-    if (resetSession) {
-      setSelectedPath(rootPath);
-      setAggregations([]);
-      setRescansAvoided(0);
-    }
-    setExploredPath(rootPath);
-    setResult(null);
-    setProgress({
-      rootPath,
-      phase: 'scanning',
-      progressPercent: 'unknown',
-      files: 0,
-      folders: 0,
-      logicalBytes: 0,
-      errors: 0,
-      skipped: 0,
-      cloudOnlyFiles: 0,
-      durationMs: 0,
-    });
-    setState('scanning');
+    setPage('storage'); setError(null); resetCleanupFlow();
+    if (resetSession) { setSelectedPath(rootPath); setAggregations([]); setRescansAvoided(0); }
+    setExploredPath(rootPath); setResult(null);
+    setProgress({ rootPath, phase: 'scanning', progressPercent: 'unknown', files: 0, folders: 0, logicalBytes: 0, errors: 0, skipped: 0, cloudOnlyFiles: 0, durationMs: 0 });
+    setScanState('scanning');
     try {
       const scanResult = await window.ncl.startScan(rootPath);
       setResult(scanResult);
-      const rootAggregation: DirectoryAggregation = {
-        path: scanResult.rootPath,
-        analyzedBytes: scanResult.metrics.logicalBytes,
-        criticalPoints: scanResult.criticalPoints,
-        complete: scanResult.complete,
-        ...(scanResult.analysis ? { analysis: scanResult.analysis } : {}),
-      };
+      const rootAggregation: DirectoryAggregation = { path: scanResult.rootPath, analyzedBytes: scanResult.metrics.logicalBytes, criticalPoints: scanResult.criticalPoints, complete: scanResult.complete, ...(scanResult.analysis ? { analysis: scanResult.analysis } : {}) };
       setAggregations((current) => {
         const merged = [...current];
         for (const next of [rootAggregation, ...scanResult.directoryAggregations]) {
-          const existing = merged.findIndex((item) => samePath(item.path, next.path));
-          if (existing >= 0) merged[existing] = next;
-          else merged.push(next);
+          const index = merged.findIndex((item) => samePath(item.path, next.path));
+          if (index >= 0) merged[index] = next; else merged.push(next);
         }
         return merged;
       });
-      setState(scanResult.status === 'CANCELLED' ? 'cancelled' : 'complete');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-      setState('error');
-    }
+      setScanState(scanResult.status === 'CANCELLED' ? 'cancelled' : 'complete');
+    } catch (caught) { setError(friendlyError(caught)); setScanState('error'); }
   };
-
-  const chooseAndScan = async () => {
-    const rootPath = await window.ncl.selectFolder();
-    if (rootPath) await scan(rootPath, true);
-  };
-
-  const cancel = async () => {
-    await window.ncl.cancelScan();
-  };
-
-  const metrics = result?.metrics ?? progress;
+  const chooseAndScan = async () => { const rootPath = await window.ncl.selectFolder(); if (rootPath) await scan(rootPath); };
   const aggregation = useMemo(() => {
     const cached = aggregations.find((item) => exploredPath && samePath(item.path, exploredPath));
     if (cached) return cached;
-    if (progress?.insight && exploredPath && samePath(progress.insight.path, exploredPath)) return progress.insight;
-    return undefined;
+    return progress?.insight && exploredPath && samePath(progress.insight.path, exploredPath) ? progress.insight : undefined;
   }, [aggregations, exploredPath, progress]);
-  const diagnosis = useMemo(
-    () => createDiagnosis(selectedPath ?? exploredPath ?? '', aggregation, state === 'cancelled' ? 'CANCELLED' : 'COMPLETED'),
-    [selectedPath, exploredPath, aggregation, state],
-  );
+  const diagnosis = useMemo(() => createDiagnosis(selectedPath ?? exploredPath ?? '', aggregation, scanState === 'cancelled' ? 'CANCELLED' : 'COMPLETED'), [selectedPath, exploredPath, aggregation, scanState]);
   const analysis = aggregation?.analysis;
-  const activeCategory = analysis?.categories.find((item) => item.category === selectedCategory)
-    ?? analysis?.categories.find((item) => item.logicalBytes > 0)
-    ?? null;
-  const visibleLargeFiles = analysis?.largeFiles.filter((file) => file.logicalBytes >= largeThreshold) ?? [];
-  const optimizationFindings = useMemo(
-    () => extractOptimizationFindings(analysis, aggregation ? [aggregation] : []),
-    [analysis, aggregation],
-  );
-  const optimizationRecommendations = useMemo(
-    () => buildOptimizationRecommendations(optimizationFindings),
-    [optimizationFindings],
-  );
-  const optimizationSummary = useMemo(
-    () => summarizeOptimization(optimizationFindings, optimizationRecommendations),
-    [optimizationFindings, optimizationRecommendations],
-  );
-  const findingsById = useMemo(() => new Map(optimizationFindings.map((finding) => [finding.id, finding])), [optimizationFindings]);
+  const activeCategory = analysis?.categories.find((item) => item.category === selectedCategory) ?? analysis?.categories.find((item) => item.logicalBytes > 0) ?? null;
+  const findings = useMemo(() => extractOptimizationFindings(analysis, aggregation ? [aggregation] : []), [analysis, aggregation]);
+  const recommendations = useMemo(() => buildOptimizationRecommendations(findings), [findings]);
+  const optimizationSummary = useMemo(() => summarizeOptimization(findings, recommendations), [findings, recommendations]);
+  const findingsById = useMemo(() => new Map(findings.map((finding) => [finding.id, finding])), [findings]);
+  const groupedRecommendations = useMemo(() => {
+    const groups = new Map<string, OptimizationRecommendation[]>();
+    for (const type of groupOrder) {
+      const label = groupLabels[type]; const items = recommendations.filter((item) => item.type === type);
+      if (items.length > 0) groups.set(label, [...(groups.get(label) ?? []), ...items]);
+    }
+    return [...groups.entries()];
+  }, [recommendations]);
 
-  const toggleRecommendation = (recommendationId: string) => {
-    setSimulation(null);
-    setCleanupConfirmation(null);
-    setCleanupReport(null);
-    setSelectedRecommendations((current) => current.includes(recommendationId)
-      ? current.filter((id) => id !== recommendationId)
-      : [...current, recommendationId]);
+  const explore = async (targetPath: string) => {
+    if (aggregations.some((item) => samePath(item.path, targetPath))) {
+      setRescansAvoided((count) => count + 1); setExploredPath(targetPath); resetCleanupFlow(); return;
+    }
+    await scan(targetPath, false);
   };
-
+  const toggleRecommendation = (recommendation: OptimizationRecommendation) => {
+    const executable = recommendation.type === 'CLEAN_CANDIDATE' && recommendation.risk === 'LOW' && EXECUTABLE_RULES.has(`${recommendation.ruleId}@${recommendation.ruleVersion}`);
+    if (!executable) return;
+    setSimulation(null); setCleanupConfirmation(null); setCleanupReport(null);
+    setSelectedRecommendations((current) => current.includes(recommendation.id) ? current.filter((id) => id !== recommendation.id) : [...current, recommendation.id]);
+  };
   const simulate = () => {
-    setCleanupConfirmation(null);
-    setCleanupReport(null);
-    setCleanupError(null);
-    setSimulation(createSimulationPlan(
-      optimizationFindings,
-      optimizationRecommendations,
-      selectedRecommendations,
-      analysis?.targetPath ?? aggregation?.path ?? selectedPath ?? '',
-    ));
+    setCleanupConfirmation(null); setCleanupReport(null); setCleanupError(null);
+    setSimulation(createSimulationPlan(findings, recommendations, selectedRecommendations, analysis?.targetPath ?? aggregation?.path ?? selectedPath ?? ''));
   };
-
   const prepareCleanup = async () => {
     if (!simulation) return;
     setCleanupError(null);
     try { setCleanupConfirmation(await window.ncl.prepareCleanup(simulation)); }
-    catch (caught) { setCleanupError(caught instanceof Error ? caught.message : String(caught)); }
+    catch (caught) { setCleanupError(friendlyError(caught)); }
   };
-
   const confirmCleanup = async () => {
     if (!cleanupConfirmation) return;
-    setCleaning(true);
-    setCleanupError(null);
-    try { setCleanupReport(await window.ncl.executeCleanup(cleanupConfirmation.confirmationId)); }
-    catch (caught) { setCleanupError(caught instanceof Error ? caught.message : String(caught)); }
-    finally { setCleaning(false); setCleanupConfirmation(null); }
+    const confirmationId = cleanupConfirmation.confirmationId;
+    setCleanupConfirmation(null); setCleaning(true); setCleanupError(null);
+    try { setCleanupReport(await window.ncl.executeCleanup(confirmationId)); }
+    catch (caught) { setCleanupError(friendlyError(caught)); }
+    finally { setCleaning(false); }
   };
-
-  const explore = async (targetPath: string) => {
-    if (aggregations.some((item) => samePath(item.path, targetPath))) {
-      setRescansAvoided((count) => count + 1);
-      setSelectedRecommendations([]);
-      setSimulation(null);
-      setCleanupConfirmation(null);
-      setCleanupReport(null);
-      setExploredPath(targetPath);
-      return;
-    }
-    await scan(targetPath, false);
+  const switchPage = (next: Page) => {
+    if ((next === 'storage' || next === 'optimization') && scanState === 'idle') setPage('overview'); else setPage(next);
   };
+  const metrics = result?.metrics ?? progress;
+  const largestCategory = analysis?.categories.filter((item) => item.logicalBytes > 0).sort((a, b) => b.logicalBytes - a.logicalBytes)[0];
 
   return (
-    <main className="shell">
-      <header className="brand">
-        <div className="brand-mark" aria-hidden="true">N</div>
-        <div><p className="eyebrow">NEXACT</p><h1>Cleaner</h1></div>
-        <span className="local-badge">Processamento local</span>
-      </header>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><div className="brand-mark" aria-hidden="true">N</div><div><strong>NEXACT</strong><span>Storage</span></div></div>
+        <nav aria-label="Navegação principal">
+          {([
+            ['overview', 'overview', 'Visão geral'], ['storage', 'storage', 'Armazenamento'], ['optimization', 'spark', 'Otimização'],
+            ['history', 'history', 'Histórico'], ['cloud', 'cloud', 'Cloud'],
+          ] as const).map(([id, icon, label]) => (
+            <button key={id} type="button" className={page === id ? 'active' : ''} aria-current={page === id ? 'page' : undefined} onClick={() => switchPage(id)}>
+              <Icon name={icon} /><span>{label}</span>{id === 'cloud' && <small>Em breve</small>}
+            </button>
+          ))}
+        </nav>
+        <div className="privacy-note"><span className="privacy-dot" />Processamento local<p>Seus caminhos não saem deste computador.</p></div>
+      </aside>
 
-      {state === 'idle' && (
-        <section className="hero">
-          <p className="eyebrow">ARMAZENAMENTO</p>
-          <h2>Entenda o que ocupa seu disco.</h2>
-          <p className="subtitle">Analise um volume ou pasta escolhida por você. Nada é removido e nenhum caminho sai do seu computador.</p>
-
-          {volumes.length > 0 && (
-            <div className="volume-list" aria-label="Volumes locais">
-              {volumes.map((volume) => (
-                <article className="volume-card" key={volume.id}>
-                  <div>
-                    <span className="volume-name">{volume.displayName}</span>
-                    <small>{volume.filesystem} · {volume.medium === 'UNKNOWN' ? 'Meio não identificado' : volume.medium}</small>
-                  </div>
-                  <p><strong>{formatKnownBytes(volume.metrics.usedBytes)}</strong> usados de {formatKnownBytes(volume.metrics.capacityBytes)}<br />{formatKnownBytes(volume.metrics.freeBytes)} livres</p>
-                  <button type="button" onClick={() => void scan(volume.mountPoint, true)}>Analisar</button>
-                </article>
-              ))}
+      <main className="workspace">
+        {page === 'overview' && (
+          <section className="page overview-page">
+            <header className="page-header"><div><p className="eyebrow">VISÃO GERAL</p><h1>Seu armazenamento, com clareza.</h1><p>Entenda onde o espaço está sendo usado antes de decidir qualquer ação.</p></div><button className="secondary" type="button" onClick={() => void chooseAndScan()}><Icon name="folder" />Analisar uma pasta</button></header>
+            <div className="section-heading"><div><h2>Seu armazenamento</h2><p>Capacidade física dos volumes detectados pelo Windows.</p></div><span>{volumes.length} {volumes.length === 1 ? 'volume' : 'volumes'}</span></div>
+            <div className="volume-grid" aria-label="Volumes detectados">
+              {volumes.length === 0 ? <div className="empty-card"><Icon name="storage" /><h3>Nenhum volume disponível</h3><p>A enumeração pode estar indisponível neste ambiente. Você ainda pode analisar uma pasta.</p></div> : volumes.map((volume) => <VolumeCard key={volume.id} volume={volume} onAnalyze={() => void scan(volume.mountPoint)} />)}
             </div>
-          )}
+            <aside className="threshold-note"><strong>Como interpretamos o uso</strong><span><i className="dot normal" />Abaixo de 75%: confortável</span><span><i className="dot attention" />De 75% a 89,9%: atenção</span><span><i className="dot low" />A partir de 90%: pouco espaço</span></aside>
+          </section>
+        )}
 
-          <div className="module-grid">
-            <article className="module-card active">
-              <span className="module-icon">◫</span>
-              <div><h3>Disk</h3><p>Análise de armazenamento local</p></div>
-              <button type="button" onClick={() => void chooseAndScan()}>Selecionar pasta para análise</button>
-            </article>
-            <article className="module-card disabled" aria-disabled="true">
-              <span className="module-icon">☁</span>
-              <div><h3>Cloud</h3><p>Análise de armazenamento em nuvem</p></div>
-              <span className="coming-soon">Em breve</span>
-            </article>
-          </div>
-        </section>
-      )}
-
-      {state !== 'idle' && (
-        <section className="analysis" aria-live="polite">
-          <p className="eyebrow">STORAGE · ANÁLISE LOCAL</p>
-          <h2>{state === 'scanning' ? 'Analisando…' : state === 'complete' ? 'Análise concluída' : state === 'cancelled' ? 'Análise cancelada' : 'Não foi possível concluir'}</h2>
-          <p className="path" title={selectedPath ?? ''}>{selectedPath}</p>
-
-          {metrics && (
-            <div className="metrics">
-              <div><span>Arquivos</span><strong>{metrics.files.toLocaleString('pt-BR')}</strong></div>
-              <div><span>Pastas</span><strong>{metrics.folders.toLocaleString('pt-BR')}</strong></div>
-              <div><span>Analisado</span><strong>{formatBytes(metrics.logicalBytes)}</strong></div>
-              <div><span>Ignorados</span><strong>{metrics.skipped.toLocaleString('pt-BR')}</strong></div>
-              <div><span>Erros</span><strong>{metrics.errors.toLocaleString('pt-BR')}</strong></div>
-              <div><span>Tempo</span><strong>{formatDuration(metrics.durationMs)}</strong></div>
-            </div>
-          )}
-
-          {state === 'scanning' && (
-            <div className="scan-status">
-              <div className="scan-line"><span /><span /><span /></div>
-              <p>Leitura incremental em processo dedicado. A interface continua disponível.</p>
-              {progress?.timeToFirstInsightMs !== undefined && <p>Primeiro resultado útil em {formatDuration(progress.timeToFirstInsightMs)}.</p>}
-              <button className="secondary" type="button" onClick={() => void cancel()}>Cancelar análise</button>
-            </div>
-          )}
-
-          {((state === 'complete' || state === 'cancelled') || diagnosis.hotspots.length > 0) && (
-            <div className="results">
-              <div className="results-heading">
-                <div>
-                  <h3>{viewMode === 'location' ? 'Pontos de maior consumo' : viewMode === 'content' ? 'Análise de armazenamento' : 'Recomendações de otimização e limpeza'}</h3>
-                  <p>{diagnosis.targetPath}</p>
+        {page === 'storage' && (
+          <section className="page storage-page" aria-live="polite">
+            <header className="page-header compact-header"><div><p className="eyebrow">ARMAZENAMENTO</p><h1>{scanState === 'scanning' ? 'Analisando armazenamento…' : scanState === 'cancelled' ? 'Análise interrompida' : scanState === 'error' ? 'Não foi possível concluir' : 'Análise do armazenamento'}</h1><p className="path" title={selectedPath ?? ''}>{selectedPath}</p></div>{scanState !== 'scanning' && <button className="secondary" type="button" onClick={() => void chooseAndScan()}>Analisar outra pasta</button>}</header>
+            {metrics && <div className="metric-grid"><div><span>Arquivos analisados</span><strong>{metrics.files.toLocaleString('pt-BR')}</strong></div><div><span>Pastas</span><strong>{metrics.folders.toLocaleString('pt-BR')}</strong></div><div><span>Dados analisados</span><strong>{formatBytes(metrics.logicalBytes)}</strong></div><div><span>Tempo</span><strong>{formatDuration(metrics.durationMs)}</strong></div></div>}
+            {scanState === 'scanning' && <div className="scan-panel"><div className="scan-orbit" aria-hidden="true"><span /></div><div><h2>Análise em andamento</h2><p>Local atual</p><strong className="current-path" title={progress?.rootPath}>{progress?.rootPath}</strong>{progress?.timeToFirstInsightMs !== undefined && <small>Primeiro insight em {formatDuration(progress.timeToFirstInsightMs)}</small>}</div><button className="secondary" type="button" onClick={() => void window.ncl.cancelScan()}>Cancelar</button></div>}
+            {scanState === 'error' && <div className="message-panel error-panel" role="alert"><h2>Não foi possível analisar este local</h2><p>{error}</p><button type="button" onClick={() => void chooseAndScan()}>Escolher outro local</button></div>}
+            {(scanState === 'complete' || scanState === 'cancelled') && (
+              <>
+                <section className="result-hero"><div><span className={`result-status ${scanState}`}>{scanState === 'complete' ? <><Icon name="check" />Análise concluída</> : 'Resultado parcial'}</span><h2>{formatBytes(result?.metrics.logicalBytes ?? 0)} analisados</h2><p>{scanState === 'cancelled' ? 'A análise foi cancelada. Os resultados abaixo são parciais e os percentuais incompletos foram omitidos.' : 'Nenhuma alteração foi feita em seus arquivos.'}</p></div>{diagnosis.principal && <div className="insight-card"><span>Maior concentração</span><strong>{diagnosis.principal.name}</strong><b>{formatBytes(diagnosis.principal.logicalBytes)}{diagnosis.principal.percentage === 'unknown' ? '' : ` · ${diagnosis.principal.percentage.toLocaleString('pt-BR')}%`}</b></div>}</section>
+                <div className="tab-bar" role="tablist" aria-label="Visualizações do armazenamento">
+                  {([['location', 'Localização'], ['categories', 'Categorias'], ['large-files', 'Arquivos grandes'], ['extensions', 'Extensões']] as const).map(([id, label]) => <button role="tab" aria-selected={storageView === id} className={storageView === id ? 'active' : ''} key={id} type="button" onClick={() => setStorageView(id)}>{label}</button>)}
                 </div>
-                {diagnosis.completeness === 'PARTIAL' && <span className="warning">Análise parcial<small>Resultado parcial e incompleto</small></span>}
-              </div>
-              <nav className="breadcrumbs" aria-label="Caminho do diagnóstico">
-                {diagnosis.breadcrumbs.map((crumb, index) => (
-                  <span key={crumb.path}>{index > 0 && ' › '}<button type="button" onClick={() => void explore(crumb.path)}>{crumb.name}</button></span>
-                ))}
-              </nav>
-              <div className="view-toggle" aria-label="Modo de análise">
-                <button className={viewMode === 'location' ? 'active' : ''} type="button" onClick={() => setViewMode('location')}>Localização</button>
-                <button className={viewMode === 'content' ? 'active' : ''} type="button" onClick={() => setViewMode('content')}>Conteúdo</button>
-                <button className={viewMode === 'optimization' ? 'active' : ''} type="button" onClick={() => setViewMode('optimization')}>Otimização</button>
-              </div>
-              {diagnosis.breadcrumbs.length > 1 && (
-                <div className="navigation-actions">
-                  <button className="secondary compact" type="button" onClick={() => void explore(diagnosis.breadcrumbs.at(-2)?.path ?? selectedPath ?? '')}>Voltar</button>
-                  <button className="secondary compact" type="button" onClick={() => selectedPath && void explore(selectedPath)}>Retornar ao target inicial</button>
-                </div>
-              )}
-              {viewMode === 'location' && (diagnosis.hotspots.length === 0 ? (
-                <p className="empty">Nenhum item analisado neste nível.</p>
-              ) : (
-                <ol className="points">
-                  {diagnosis.hotspots.map((point, index) => {
-                    return (
-                      <li key={point.path}>
-                        <span className="rank">{index + 1}</span>
-                        <span className="point-name" title={point.path}>{point.name}<small>{point.kind === 'folder' ? 'Pasta' : 'Arquivo'} · {criticalityLabels[point.criticality]}{point.systemContext !== 'NONE' ? ' · Pasta do sistema — alterações futuras exigirão cuidado' : ''}</small><small>Por que aparece: {point.evidence[0]}</small></span>
-                        <strong>{formatBytes(point.logicalBytes)}{point.percentage === 'unknown' ? '' : ` · ${point.percentage.toLocaleString('pt-BR')}%`}</strong>
-                        {point.kind === 'folder' && <button className="link-button" type="button" onClick={() => void explore(point.path)}>Explorar</button>}
-                      </li>
-                    );
-                  })}
-                </ol>
-              ))}
-              {viewMode === 'location' && diagnosis.principal && diagnosis.completeness === 'COMPLETE' && (
-                <aside className="principal-insight"><span>Principal concentração encontrada</span><strong>{diagnosis.principal.path}</strong><p>{formatBytes(diagnosis.principal.logicalBytes)}{diagnosis.principal.percentage === 'unknown' ? '' : ` · ${diagnosis.principal.percentage.toLocaleString('pt-BR')}% do armazenamento analisado neste nível.`}</p></aside>
-              )}
-              {viewMode === 'content' && !analysis && <p className="empty">A análise de conteúdo ainda não está disponível para este nível.</p>}
-              {viewMode === 'content' && analysis && (
-                <div className="content-analysis">
-                  <p className="analysis-summary"><strong>{formatBytes(analysis.logicalBytes)}</strong> analisados · {analysis.files.toLocaleString('pt-BR')} arquivos</p>
-                  {analysis.completeness === 'PARTIAL' && <p className="warning">Análise de conteúdo parcial — percentuais omitidos.</p>}
-                  <h4>Por conteúdo</h4>
-                  <div className="category-list">
-                    {analysis.categories.filter((category) => category.logicalBytes > 0 || category.category === 'OTHER').map((category) => (
-                      <button type="button" className={activeCategory?.category === category.category ? 'selected' : ''} key={category.category} onClick={() => setSelectedCategory(category.category)}>
-                        <span>{categoryLabels[category.category]}<small>{category.files.toLocaleString('pt-BR')} arquivos</small></span>
-                        <strong>{formatBytes(category.logicalBytes)}{category.percentage === 'unknown' ? '' : ` · ${category.percentage.toLocaleString('pt-BR')}%`}</strong>
-                      </button>
-                    ))}
-                  </div>
-                  {activeCategory && (
-                    <section className="category-detail">
-                      <h4>{categoryLabels[activeCategory.category]} — {formatBytes(activeCategory.logicalBytes)}</h4>
-                      {activeCategory.category === 'DEVELOPMENT' && analysis.developmentContexts.length > 0 && (
-                        <ul>{analysis.developmentContexts.map((context) => <li key={context.context}><span>{context.context}</span><strong>{formatBytes(context.logicalBytes)} · {context.files.toLocaleString('pt-BR')} arquivos</strong></li>)}</ul>
-                      )}
-                      <p>Maiores arquivos nesta categoria</p>
-                      <ul>{activeCategory.largestFiles.map((file) => <li key={file.path}><span title={file.path}>{file.name}</span><strong>{formatBytes(file.logicalBytes)}</strong></li>)}</ul>
-                    </section>
-                  )}
-                  <section className="large-files">
-                    <h4>Arquivos grandes</h4>
-                    <div className="thresholds">
-                      {[100, 500, 1024, 5120].map((megabytes) => <button className={largeThreshold === megabytes * 1024 ** 2 ? 'active' : ''} type="button" key={megabytes} onClick={() => setLargeThreshold(megabytes * 1024 ** 2)}>{megabytes >= 1024 ? `${megabytes / 1024} GB` : `${megabytes} MB`}</button>)}
-                      <label>Personalizado (MB)<input type="number" min="100" onChange={(event) => setLargeThreshold(Math.max(100, Number(event.target.value) || 100) * 1024 ** 2)} /></label>
-                    </div>
-                    {visibleLargeFiles.length === 0 ? <p className="empty">Nenhum arquivo acima deste limite.</p> : <ul>{visibleLargeFiles.map((file) => <li key={file.path}><span title={file.path}>{file.name}<small>{categoryLabels[file.category]}{file.context ? ` · ${file.context}` : ''}</small></span><strong>{formatBytes(file.logicalBytes)}</strong></li>)}</ul>}
-                  </section>
-                  <section className="extensions">
-                    <h4>Extensões</h4>
-                    <div><h5>Por espaço</h5><ol>{analysis.extensionsByBytes.slice(0, 10).map((extension) => <li key={extension.extension ?? '<none>'}><span>{extension.extension ? `.${extension.extension}` : 'Sem extensão'}</span><strong>{formatBytes(extension.logicalBytes)}</strong></li>)}</ol></div>
-                    <div><h5>Por quantidade</h5><ol>{analysis.extensionsByCount.slice(0, 10).map((extension) => <li key={extension.extension ?? '<none>'}><span>{extension.extension ? `.${extension.extension}` : 'Sem extensão'}</span><strong>{extension.files.toLocaleString('pt-BR')}</strong></li>)}</ol></div>
-                  </section>
-                  <p className="safety-note">Classificação informativa. Grande, temporário, cache ou desenvolvimento não significa descartável. Nenhuma ação será realizada.</p>
-                </div>
-              )}
-              {viewMode === 'optimization' && (
-                <div className="optimization-analysis">
-                  <div className="recommendation-intro">
-                    <p className="eyebrow">ANÁLISE → RECOMENDAÇÃO → SIMULAÇÃO</p>
-                    <h4>Entenda o ganho possível antes de decidir.</h4>
-                    <p>As recomendações usam somente os dados já analisados. Espaço recuperável aparece apenas quando há evidência explícita; caso contrário, permanece desconhecido.</p>
-                  </div>
-                  <div className="optimization-summary" aria-label="Resumo das recomendações">
-                    <div><span>Baixo risco estimado</span><strong>{formatKnownBytes(optimizationSummary.lowRiskBytes)}</strong></div>
-                    <div><span>Revisão manual</span><strong>{formatBytes(optimizationSummary.reviewBytes)}</strong></div>
-                    <div><span>Recriável estimado</span><strong>{formatKnownBytes(optimizationSummary.recreatableBytes)}</strong></div>
-                    <div><span>Otimização / mover</span><strong>{formatBytes(optimizationSummary.organizationBytes)}</strong></div>
-                    <div><span>Protegido</span><strong>{formatBytes(optimizationSummary.protectedBytes)}</strong></div>
-                  </div>
-                  {optimizationRecommendations.length === 0 ? <p className="empty">Nenhuma recomendação foi produzida neste nível.</p> : (
-                    <div className="recommendations">
-                      {optimizationRecommendations.map((recommendation) => {
-                        const finding = findingsById.get(recommendation.findingId);
-                        if (!finding) return null;
-                        const selectable = recommendation.type !== 'PROTECTED' && recommendation.type !== 'INSUFFICIENT_EVIDENCE';
-                        return (
-                          <article className={`recommendation-card risk-${recommendation.risk.toLocaleLowerCase()}`} key={recommendation.id}>
-                            <label>
-                              <input type="checkbox" aria-label={`Selecionar ${finding.name}`} checked={selectedRecommendations.includes(recommendation.id)} disabled={!selectable} onChange={() => toggleRecommendation(recommendation.id)} />
-                              <span><strong>{finding.name}</strong><small title={finding.path}>{finding.path}</small></span>
-                            </label>
-                            <div className="recommendation-tags"><span>{categoryLabels[finding.category]}</span><span>{recommendationLabels[recommendation.type]}</span><span>Risco: {riskLabels[recommendation.risk]}</span><span>Confiança: {recommendation.confidence}</span><span>{formatBytes(recommendation.affectedBytes)}</span></div>
-                            <p><strong>Por quê:</strong> {recommendation.reason}</p>
-                            <p><strong>Evidência:</strong> {recommendation.evidence.join(' · ')}</p>
-                            <p><strong>Consequência:</strong> {recommendation.consequence}</p>
-                            <p><strong>Pode ser recriado?</strong> {reversibilityLabels[recommendation.futureReversibility]}</p>
-                            <p><strong>Espaço recuperável:</strong> {formatKnownBytes(recommendation.reclaimableBytes)} · regra {recommendation.ruleId} v{recommendation.ruleVersion}</p>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <div className="simulation-actions">
-                    <button type="button" disabled={selectedRecommendations.length === 0} onClick={simulate}>Gerar simulação</button>
-                    <p>Nenhuma ação foi realizada. A simulação não move nem remove arquivos.</p>
-                  </div>
-                  {simulation && (
-                    <section className="simulation-plan" aria-label="Plano de simulação">
-                      <span className="preview-badge">PREVIEW_ONLY</span>
-                      <h4>Plano de simulação</h4>
-                      <p>{simulation.items.length.toLocaleString('pt-BR')} itens · {formatBytes(simulation.affectedBytes)} afetados · {formatKnownBytes(simulation.potentialReclaimableBytes)} potencialmente recuperáveis.</p>
-                      {simulation.items.length > 0 && <ol>{simulation.items.map((item) => <li key={item.recommendationId}><span title={item.path}>{item.path}<small>{item.intendedAction} · revalidação obrigatória · {item.ruleId} v{item.ruleVersion}</small></span><strong>{formatKnownBytes(item.reclaimableBytes)}</strong></li>)}</ol>}
-                      {simulation.warnings.map((warning) => <p className="warning" key={warning}>{warning}</p>)}
-                      {(simulation.protectedItems.length > 0 || simulation.skippedItems.length > 0) && <p className="safety-note">Protegidos: {simulation.protectedItems.length} · não incluídos por evidência insuficiente: {simulation.skippedItems.length}.</p>}
-                      {!cleanupConfirmation && !cleanupReport && <button type="button" onClick={() => void prepareCleanup()}>Revalidar para limpeza</button>}
-                    </section>
-                  )}
-                  {cleanupConfirmation && (
-                    <section className="cleanup-confirmation" aria-label="Confirmação de limpeza">
-                      <span className="preview-badge">CONFIRMAÇÃO ÚNICA</span>
-                      <h4>Pronto para limpar</h4>
-                      <p><strong>{cleanupConfirmation.readyItems.length.toLocaleString('pt-BR')} arquivos</strong> · {formatBytes(cleanupConfirmation.estimatedReclaimableBytes)} estimados.</p>
-                      <p>{cleanupConfirmation.consequence}</p>
-                      <p>Alterados desde a análise: {cleanupConfirmation.skippedItems.filter((item) => item.state === 'STALE').length} · outros ignorados: {cleanupConfirmation.skippedItems.filter((item) => item.state !== 'STALE').length}.</p>
-                      {!cleanupConfirmation.executionEnabled && <p className="warning">Execução desabilitada pelo kill switch global. A simulação permanece disponível.</p>}
-                      <div className="confirmation-actions">
-                        <button className="secondary" type="button" onClick={() => setCleanupConfirmation(null)}>Cancelar</button>
-                        <button className="danger" type="button" disabled={!cleanupConfirmation.executionEnabled || cleanupConfirmation.readyItems.length === 0} onClick={() => void confirmCleanup()}>Confirmar limpeza permanente</button>
-                      </div>
-                    </section>
-                  )}
-                  {cleaning && cleanupProgress && (
-                    <section className="cleanup-progress" aria-live="assertive">
-                      <h4>Limpando…</h4>
-                      <p>Concluídos {cleanupProgress.completed} · Ignorados {cleanupProgress.skipped} · Falharam {cleanupProgress.failed} de {cleanupProgress.total}.</p>
-                      <button className="secondary" type="button" onClick={() => void window.ncl.cancelCleanup()}>Cancelar limpeza</button>
-                    </section>
-                  )}
-                  {cleanupReport && (
-                    <section className="cleanup-report" aria-label="Resultado da limpeza">
-                      <h4>{cleanupReport.status === 'COMPLETED' ? 'Limpeza concluída' : cleanupReport.status === 'CANCELLED' ? 'Limpeza cancelada' : 'Limpeza concluída parcialmente'}</h4>
-                      <p>{cleanupReport.completedItems} concluídos · {cleanupReport.skippedItems} ignorados · {cleanupReport.failedItems} falharam.</p>
-                      <p>Tamanho lógico estimado: {formatBytes(cleanupReport.estimatedReclaimableBytes)} · removido e verificado: {formatBytes(cleanupReport.actualLogicalBytesRemoved)}.</p>
-                      <p>Espaço livre antes: {formatKnownBytes(cleanupReport.freeBytesBefore)} · depois: {formatKnownBytes(cleanupReport.freeBytesAfter)} · variação observada: {formatKnownBytes(cleanupReport.observedFreeBytesDelta)}.</p>
-                      <p className="safety-note" title={cleanupReport.auditLogPath}>Relatório de auditoria local registrado.</p>
-                    </section>
-                  )}
-                  {cleanupError && <p className="error">{cleanupError}</p>}
-                </div>
-              )}
-              <p className="session-stats">Reanálises evitadas nesta sessão: {rescansAvoided.toLocaleString('pt-BR')}</p>
-              <p className="safety-note">Análise e simulação são read-only. Limpeza só ocorre após revalidação, allowlist, kill switch e confirmação explícita.</p>
-              {state !== 'scanning' && <><button type="button" onClick={() => selectedPath && void scan(selectedPath, true)}>Analisar novamente</button>{' '}</>}
-              <button className="secondary" type="button" onClick={() => void chooseAndScan()}>Analisar outra pasta</button>
-            </div>
-          )}
+                <section className="content-card">
+                  {storageView === 'location' && <LocationView diagnosis={diagnosis} selectedPath={selectedPath} onExplore={explore} />}
+                  {storageView === 'categories' && <CategoryView analysis={analysis} activeCategory={activeCategory} onSelect={setSelectedCategory} />}
+                  {storageView === 'large-files' && <LargeFilesView analysis={analysis} threshold={largeThreshold} onThreshold={setLargeThreshold} />}
+                  {storageView === 'extensions' && <ExtensionsView analysis={analysis} />}
+                </section>
+                <div className="footer-actions"><span>Reanálises evitadas nesta sessão: {rescansAvoided}</span><button className="secondary" type="button" onClick={() => selectedPath && void scan(selectedPath)}>Analisar novamente</button><button type="button" onClick={() => setPage('optimization')}>Ver otimizações</button></div>
+              </>
+            )}
+          </section>
+        )}
 
-          {state === 'error' && (
-            <div className="error"><p>{error}</p><button type="button" onClick={() => void chooseAndScan()}>Tentar outra pasta</button></div>
-          )}
-        </section>
-      )}
-    </main>
+        {page === 'optimization' && (
+          <section className="page optimization-page">
+            <header className="page-header"><div><p className="eyebrow">OTIMIZAÇÃO</p><h1>Otimização com contexto.</h1><p>Você decide. O NEXACT explica a evidência, o risco e o resultado esperado.</p></div><button className="secondary" type="button" onClick={() => setPage('storage')}>Voltar à análise</button></header>
+            <div className="optimization-stats"><div><span>Pode liberar</span><strong>{formatKnownBytes(optimizationSummary.lowRiskBytes)}</strong></div><div><span>Requer revisão</span><strong>{formatBytes(optimizationSummary.reviewBytes)}</strong></div><div><span>Recriável</span><strong>{formatKnownBytes(optimizationSummary.recreatableBytes)}</strong></div><div><span>Protegido</span><strong>{formatBytes(optimizationSummary.protectedBytes)}</strong></div></div>
+            {largestCategory && <p className="context-line">A maior categoria analisada foi <strong>{categoryLabels[largestCategory.category]}</strong>, com {formatBytes(largestCategory.logicalBytes)}. Categoria não significa problema.</p>}
+            {recommendations.length === 0 ? <div className="empty-card"><Icon name="spark" /><h2>Nenhuma recomendação neste nível</h2><p>Explore outro local ou execute uma análise completa para obter mais contexto.</p></div> : groupedRecommendations.map(([label, items]) => (
+              <section className="recommendation-group" key={label}><div className="group-heading"><h2>{label}</h2><span>{items.length} {items.length === 1 ? 'item' : 'itens'}</span></div>
+                <div className="recommendation-list">{items.map((recommendation) => {
+                  const finding = findingsById.get(recommendation.findingId); if (!finding) return null;
+                  const executable = recommendation.type === 'CLEAN_CANDIDATE' && recommendation.risk === 'LOW' && EXECUTABLE_RULES.has(`${recommendation.ruleId}@${recommendation.ruleVersion}`);
+                  return <article className="recommendation-card" key={recommendation.id}>
+                    <label className="recommendation-select"><input type="checkbox" checked={selectedRecommendations.includes(recommendation.id)} disabled={!executable} onChange={() => toggleRecommendation(recommendation)} aria-label={`Selecionar ${finding.name}`} /><span className={`risk-pill risk-${recommendation.risk.toLowerCase()}`}>{riskLabels[recommendation.risk]}</span></label>
+                    <div className="recommendation-main"><div><h3>{finding.name}</h3><p className="item-path" title={finding.path}>{finding.path}</p></div><strong>{formatBytes(recommendation.affectedBytes)}</strong></div>
+                    <div className="explanation-grid"><details><summary>Por que apareceu?</summary><p>{recommendation.reason}</p></details><details><summary>O que acontece se eu limpar?</summary><p>{executable ? 'Os arquivos selecionados serão removidos permanentemente após uma nova validação. Eles não irão para a Lixeira.' : recommendation.consequence}</p></details></div>
+                    {!executable && <p className="protected-note">Somente informativo — este item não pode entrar na limpeza.</p>}
+                  </article>;
+                })}</div>
+              </section>
+            ))}
+            {!cleanupConfirmation && !cleaning && !cleanupReport && <section className="selection-dock" aria-label="Seleção para limpeza"><div><strong>{selectedRecommendations.length} selecionado{selectedRecommendations.length === 1 ? '' : 's'}</strong><span>Somente itens reconhecidos de baixo risco podem ser selecionados.</span></div><button type="button" disabled={selectedRecommendations.length === 0} onClick={simulate}>Revisar limpeza</button></section>}
+            {simulation && !cleanupConfirmation && !cleaning && !cleanupReport && <SimulationPanel plan={simulation} onBack={() => setSimulation(null)} onContinue={() => void prepareCleanup()} />}
+            {cleanupConfirmation && <ConfirmationPanel confirmation={cleanupConfirmation} onCancel={() => setCleanupConfirmation(null)} onConfirm={() => void confirmCleanup()} />}
+            {cleaning && cleanupProgress && <ExecutionPanel progress={cleanupProgress} onCancel={() => void window.ncl.cancelCleanup()} />}
+            {cleanupReport && <CleanupResult report={cleanupReport} showDetails={showReportDetails} onToggleDetails={() => setShowReportDetails((value) => !value)} onFinish={() => { resetCleanupFlow(); setPage('overview'); }} />}
+            {cleanupError && <p className="inline-error" role="alert">{cleanupError}</p>}
+          </section>
+        )}
+
+        {page === 'history' && <Placeholder eyebrow="HISTÓRICO" title="Seu histórico ficará aqui." text="Este marco prepara a experiência, sem criar armazenamento persistente complexo. Relatórios da sessão atual continuam disponíveis até você concluir o fluxo." icon="history" />}
+        {page === 'cloud' && <Placeholder eyebrow="CLOUD · EM BREVE" title="Armazenamento em nuvem, no futuro." text="Nenhuma conexão, sincronização ou migração foi implementada. O NEXACT Storage permanece local neste marco." icon="cloud" />}
+      </main>
+    </div>
   );
+}
+
+function LocationView({ diagnosis, selectedPath, onExplore }: { diagnosis: ReturnType<typeof createDiagnosis>; selectedPath: string | null; onExplore: (path: string) => Promise<void> }) {
+  return <div><div className="content-heading"><div><p className="eyebrow">EXPLORADOR</p><h2>Por localização</h2></div>{diagnosis.breadcrumbs.length > 1 && <button className="secondary compact" type="button" onClick={() => void onExplore(diagnosis.breadcrumbs.at(-2)?.path ?? selectedPath ?? '')}>Voltar</button>}</div>
+    <nav className="breadcrumbs" aria-label="Caminho do armazenamento">{diagnosis.breadcrumbs.map((crumb, index) => <span key={crumb.path}>{index > 0 && <b>›</b>}<button type="button" onClick={() => void onExplore(crumb.path)}>{crumb.name}</button></span>)}</nav>
+    {diagnosis.hotspots.length === 0 ? <p className="empty-state">Nenhum item analisado neste nível.</p> : <ol className="storage-list">{diagnosis.hotspots.map((point, index) => <li key={point.path}><span className="rank">{String(index + 1).padStart(2, '0')}</span><div className="storage-item"><strong>{point.name}</strong><small>{point.kind === 'folder' ? 'Pasta' : 'Arquivo'} · {point.files.toLocaleString('pt-BR')} arquivos</small></div><span className="mini-track" aria-hidden="true"><i style={{ width: `${point.percentage === 'unknown' ? 0 : point.percentage}%` }} /></span><b>{formatBytes(point.logicalBytes)}{point.percentage === 'unknown' ? '' : <small>{point.percentage.toLocaleString('pt-BR')}%</small>}</b>{point.kind === 'folder' && <button className="text-button" type="button" onClick={() => void onExplore(point.path)}>Abrir</button>}</li>)}</ol>}
+  </div>;
+}
+
+function CategoryView({ analysis, activeCategory, onSelect }: { analysis: DirectoryAggregation['analysis']; activeCategory: NonNullable<DirectoryAggregation['analysis']>['categories'][number] | null; onSelect: (category: StorageCategory) => void }) {
+  if (!analysis) return <p className="empty-state">A análise de conteúdo ainda não está disponível para este nível.</p>;
+  return <div><div className="content-heading"><div><p className="eyebrow">CONTEÚDO</p><h2>Categorias</h2><p>{formatBytes(analysis.logicalBytes)} em {analysis.files.toLocaleString('pt-BR')} arquivos</p></div></div>
+    {analysis.completeness === 'PARTIAL' && <p className="partial-note">Resultado parcial: percentuais incompletos foram omitidos.</p>}
+    <div className="category-grid">{analysis.categories.filter((item) => item.logicalBytes > 0 || item.category === 'OTHER').map((item) => <button key={item.category} className={activeCategory?.category === item.category ? 'selected' : ''} type="button" onClick={() => onSelect(item.category)}><span>{categoryLabels[item.category]}<small>{item.files.toLocaleString('pt-BR')} arquivos</small></span><strong>{formatBytes(item.logicalBytes)}<small>{item.percentage === 'unknown' ? 'Parcial' : `${item.percentage.toLocaleString('pt-BR')}%`}</small></strong></button>)}</div>
+    {activeCategory && <section className="detail-list"><h3>Maiores itens em {categoryLabels[activeCategory.category]}</h3>{activeCategory.largestFiles.length === 0 ? <p>Nenhum item individual disponível.</p> : <ul>{activeCategory.largestFiles.map((file) => <li key={file.path}><span title={file.path}>{file.name}</span><strong>{formatBytes(file.logicalBytes)}</strong></li>)}</ul>}</section>}
+  </div>;
+}
+
+function LargeFilesView({ analysis, threshold, onThreshold }: { analysis: DirectoryAggregation['analysis']; threshold: number; onThreshold: (value: number) => void }) {
+  if (!analysis) return <p className="empty-state">Arquivos grandes ainda não estão disponíveis para este nível.</p>;
+  const visible = analysis.largeFiles.filter((file) => file.logicalBytes >= threshold);
+  return <div><div className="content-heading"><div><p className="eyebrow">CONTEÚDO</p><h2>Arquivos grandes</h2><p>Tamanho não significa descarte. Use esta visão para entender e organizar.</p></div></div><div className="filter-row" aria-label="Tamanho mínimo">{[100, 500, 1024, 5120].map((mb) => <button key={mb} type="button" className={threshold === mb * 1024 ** 2 ? 'active' : ''} onClick={() => onThreshold(mb * 1024 ** 2)}>Acima de {mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`}</button>)}</div><ul className="simple-list">{visible.map((file) => <li key={file.path}><span><strong>{file.name}</strong><small title={file.path}>{file.path}</small></span><b>{formatBytes(file.logicalBytes)}</b></li>)}</ul>{visible.length === 0 && <p className="empty-state">Nenhum arquivo acima deste limite.</p>}</div>;
+}
+
+function ExtensionsView({ analysis }: { analysis: DirectoryAggregation['analysis'] }) {
+  if (!analysis) return <p className="empty-state">Extensões ainda não estão disponíveis para este nível.</p>;
+  return <div><div className="content-heading"><div><p className="eyebrow">CONTEÚDO</p><h2>Extensões</h2><p>{analysis.extensionCount.toLocaleString('pt-BR')} extensões identificadas.</p></div></div><div className="extension-columns"><section><h3>Por espaço</h3><ol>{analysis.extensionsByBytes.slice(0, 12).map((item) => <li key={item.extension ?? 'none'}><span>{item.extension ? `.${item.extension}` : 'Sem extensão'}</span><strong>{formatBytes(item.logicalBytes)}</strong></li>)}</ol></section><section><h3>Por quantidade</h3><ol>{analysis.extensionsByCount.slice(0, 12).map((item) => <li key={item.extension ?? 'none'}><span>{item.extension ? `.${item.extension}` : 'Sem extensão'}</span><strong>{item.files.toLocaleString('pt-BR')}</strong></li>)}</ol></section></div></div>;
+}
+
+function SimulationPanel({ plan, onBack, onContinue }: { plan: SimulationPlan; onBack: () => void; onContinue: () => void }) {
+  return <section className="flow-panel simulation-panel" aria-label="Revisar limpeza"><span className="step-label">ETAPA 1 DE 2</span><h2>Revisar limpeza</h2><div className="flow-summary"><strong>{plan.items.length.toLocaleString('pt-BR')} itens</strong><b>{formatKnownBytes(plan.potentialReclaimableBytes)} estimados</b></div><ul className="check-list"><li><Icon name="check" />Somente temporários e caches conhecidos de baixo risco</li><li><Icon name="check" />Nenhum documento pessoal será removido</li><li><Icon name="check" />Arquivos alterados serão ignorados na revalidação</li></ul><div className="notice neutral"><strong>Nenhuma alteração foi realizada.</strong><span>A simulação apenas prepara a revisão.</span></div>{(plan.protectedItems.length > 0 || plan.skippedItems.length > 0) && <p>{plan.protectedItems.length} protegidos · {plan.skippedItems.length} ignorados.</p>}<div className="flow-actions"><button className="secondary" type="button" onClick={onBack}>Voltar</button><button type="button" onClick={onContinue}>Simular e continuar</button></div></section>;
+}
+
+function ConfirmationPanel({ confirmation, onCancel, onConfirm }: { confirmation: CleanupConfirmationSummary; onCancel: () => void; onConfirm: () => void }) {
+  return <section className="flow-panel confirmation-panel" aria-label="Confirmar limpeza"><span className="step-label">ETAPA 2 DE 2</span><h2>Confirmar limpeza</h2><div className="flow-summary"><strong>{confirmation.readyItems.length.toLocaleString('pt-BR')} arquivos</strong><b>Até {formatBytes(confirmation.estimatedReclaimableBytes)} estimados</b></div><div className="notice destructive"><strong>Exclusão permanente</strong><span>Esses arquivos serão removidos com o método DELETE e não serão enviados para a Lixeira.</span></div><p>Arquivos que mudaram desde a análise serão ignorados. Alterados: {confirmation.skippedItems.filter((item) => item.state === 'STALE').length}; outros ignorados: {confirmation.skippedItems.filter((item) => item.state !== 'STALE').length}.</p>{!confirmation.executionEnabled && <div className="notice disabled"><strong>Execução desabilitada</strong><span>A análise, as recomendações e a simulação continuam disponíveis. A limpeza foi desativada nesta instalação.</span></div>}<div className="flow-actions"><button className="secondary" type="button" onClick={onCancel}>Cancelar</button><button className="danger" type="button" disabled={!confirmation.executionEnabled || confirmation.readyItems.length === 0} onClick={onConfirm}>Excluir arquivos</button></div></section>;
+}
+
+function ExecutionPanel({ progress, onCancel }: { progress: CleanupProgress; onCancel: () => void }) {
+  const processed = progress.completed + progress.skipped + progress.failed;
+  return <section className="flow-panel execution-panel" aria-live="assertive"><span className="step-label">EM ANDAMENTO</span><h2>Limpando armazenamento</h2><div className="progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={processed}><span style={{ width: `${progress.total ? processed / progress.total * 100 : 0}%` }} /></div><div className="execution-stats"><span><strong>{progress.completed}</strong> concluídos</span><span><strong>{progress.skipped}</strong> ignorados</span><span><strong>{progress.failed}</strong> falharam</span></div><p className="current-path" title={progress.currentPath ?? ''}>{progress.currentPath ?? 'Preparando próximo item…'}</p><button className="secondary" type="button" onClick={onCancel}>Cancelar</button><p className="caption">O cancelamento impede o início de novos itens. Não há rollback dos já concluídos.</p></section>;
+}
+
+const itemReason = (item: CleanupItemReport) => item.errorCode === 'EBUSY' ? 'Arquivo em uso — ignorado.' : item.errorCode === 'EACCES' || item.errorCode === 'EPERM' ? 'Permissão insuficiente — nenhuma alteração realizada.' : item.state === 'STALE' ? 'O arquivo mudou desde a análise — ignorado por segurança.' : item.reason;
+function CleanupResult({ report, showDetails, onToggleDetails, onFinish }: { report: CleanupReport; showDetails: boolean; onToggleDetails: () => void; onFinish: () => void }) {
+  const title = report.status === 'CANCELLED' ? 'Limpeza cancelada' : report.status === 'PARTIAL' ? 'Limpeza concluída parcialmente' : 'Limpeza concluída';
+  return <section className="flow-panel result-panel" aria-label="Resultado da limpeza"><div className="success-icon"><Icon name="check" /></div><h2>{title}</h2><p>{report.completedItems.toLocaleString('pt-BR')} arquivos removidos</p><div className="result-grid"><div><span>Estimado</span><strong>{formatBytes(report.estimatedReclaimableBytes)}</strong></div><div><span>Tamanho lógico removido</span><strong>{formatBytes(report.actualLogicalBytesRemoved)}</strong></div><div><span>Variação observada no espaço livre</span><strong>{formatKnownBytes(report.observedFreeBytesDelta)}</strong></div><div><span>Ignorados / falhas</span><strong>{report.skippedItems} / {report.failedItems}</strong></div></div><p className="caption">A variação física pode diferir do tamanho lógico por atividade do sistema e características do volume.</p><div className="flow-actions"><button className="secondary" type="button" onClick={onToggleDetails}>{showDetails ? 'Ocultar detalhes' : 'Ver detalhes'}</button><button type="button" onClick={onFinish}>Concluir</button></div>{showDetails && <div className="report-details"><p>Auditoria local registrada em <span title={report.auditLogPath}>arquivo protegido da aplicação</span>.</p><ul>{report.items.map((item) => <li key={`${item.path}-${item.state}`}><span title={item.path}>{item.path}</span><strong>{itemReason(item)}</strong></li>)}</ul></div>}</section>;
+}
+
+function Placeholder({ eyebrow, title, text, icon }: { eyebrow: string; title: string; text: string; icon: 'history' | 'cloud' }) {
+  return <section className="page placeholder-page"><div className="placeholder-icon"><Icon name={icon} /></div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p>{text}</p></section>;
 }

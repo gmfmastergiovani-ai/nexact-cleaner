@@ -2,7 +2,7 @@
   "name": "nexact-cleaner",
   "version": "0.1.0",
   "private": true,
-  "description": "NCL — local-first desktop storage management foundation",
+  "description": "NEXACT Storage — local-first desktop storage manager",
   "type": "module",
   "main": "dist-electron/main/main.js",
   "scripts": {
@@ -18,6 +18,8 @@
     "probe:hotspots": "npm run build:electron && node scripts/critical-point-probe.mjs",
     "probe:recommendations": "npm run build:electron && node scripts/recommendation-probe.mjs",
     "probe:safe-cleanup": "npm run build:electron && node scripts/safe-cleanup-probe.mjs",
+    "audit:ncl05:visual": "node scripts/ncl05-visual-audit.mjs",
+    "audit:ncl05:cancel": "node scripts/ncl05-cancel-smoke.mjs",
     "package:dir": "npm run build && electron-builder --dir",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
@@ -50,7 +52,7 @@
   },
   "build": {
     "appId": "com.nexact.cleaner",
-    "productName": "NEXACT Cleaner",
+    "productName": "NEXACT Storage",
     "electronDist": "node_modules/electron/dist",
     "directories": {
       "output": "release"

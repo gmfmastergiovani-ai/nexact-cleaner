@@ -27,7 +27,7 @@ function createWindow() {
     minWidth: 760,
     minHeight: 560,
     backgroundColor: '#08111f',
-    title: 'NEXACT Cleaner',
+    title: 'NEXACT Storage',
     webPreferences: {
       preload: path.join(currentDirectory, '../preload/preload.cjs'),
       contextIsolation: true,
