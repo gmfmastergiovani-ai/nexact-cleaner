@@ -44,6 +44,11 @@ const inspectionResult: FileInspection = {
     confidence: 'HIGH', status: 'RECOGNIZED', contexts: { application: 'unknown', location: { id: 'DEVELOPMENT', label: 'Projeto ou artefato de desenvolvimento' }, state: 'LOCAL' },
     unknowns: ['vendor'], performance: { registryMatchingMs: 0.1, evidenceEvaluationMs: 0.1, totalMs: 0.2 }, recommendation: 'NOT_PROVIDED',
   },
+  guidance: {
+    prognosis: { status: 'CONDITIONAL', impactLevel: 'MODERATE', confidence: 'HIGH', consequences: ['A remoção pode impedir que a aplicação carregue este bundle.'], recoverability: ['RECREATABLE_WITH_TOOL'], dependencies: ['Aplicação web'], warnings: [], evidence: [{ type: 'THERAPY_RULE', code: 'therapy.bundle', detail: 'Regra de teste.' }], unknowns: [] },
+    therapy: { recommendation: 'REVIEW', preferredMethod: 'MANUAL_REVIEW', alternatives: ['KEEP'], prerequisites: ['Confirme se a aplicação ainda usa este bundle.'], warnings: ['Não remover automaticamente.'], expectedBenefit: { kind: 'SPACE_INVOLVED', bytes: 500_000_000, description: 'Tamanho envolvido; não é recuperação garantida.' }, reversibility: 'TOOL_DEPENDENT', confidence: 'HIGH', automationEligibility: 'GUIDANCE_ONLY', directDeleteSafety: 'DIRECT_DELETE_NOT_RECOMMENDED', requiresUserIntent: true, evidence: [{ type: 'THERAPY_RULE', code: 'therapy.bundle', detail: 'Regra de teste.' }], ruleId: 'therapy.bundle', ruleVersion: 1 },
+    performance: { registryMatchingMs: 0.1, contextOverrideMs: 0, totalMs: 0.2 }, execution: 'NOT_EXECUTED',
+  },
 };
 
 describe('NEXACT Storage desktop UI', () => {
@@ -148,10 +153,16 @@ describe('NEXACT Storage desktop UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
     expect(await screen.findByRole('dialog', { name: 'bundle.js' })).toBeInTheDocument();
     expect(window.ncl.inspectFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'C:\\Demo\\dist\\bundle.js' }));
-    expect(screen.getByText('O QUE É ESTE ARQUIVO?')).toBeInTheDocument();
+    expect(screen.getByText(/O QUE É ESTE ARQUIVO/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'JavaScript application bundle' })).toBeInTheDocument();
     expect(screen.getByText('Reconhecido')).toBeInTheDocument();
     expect(screen.getByText('Entregar código compilado da aplicação.')).toBeInTheDocument();
+    expect(screen.getByText(/PROGNÓSTICO/)).toBeInTheDocument();
+    expect(screen.getByText(/TERAPIA/)).toBeInTheDocument();
+    expect(screen.getByText('Revisar antes de decidir')).toBeInTheDocument();
+    expect(screen.getByText('Revisão manual')).toBeInTheDocument();
+    expect(screen.getByText('Não recomendada')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /executar terapia/i })).not.toBeInTheDocument();
     expect(screen.getByText('LOCATION DEVELOPMENT')).toBeInTheDocument();
     expect(screen.getByText('Ainda não há recomendação de exclusão.')).toBeInTheDocument();
     expect(screen.getByText(/Toda a inspeção permaneceu local/)).toBeInTheDocument();

@@ -7,6 +7,7 @@ import { SafeCleanupExecutor } from '../storage/cleanup/safe-cleanup-executor.js
 import { WindowsVolumeProvider } from '../storage/volumes/windows-volume-provider.js';
 import { FileInspector } from '../storage/inspection/file-inspector.js';
 import { RecognitionEngine } from '../storage/recognition/recognition-engine.js';
+import { PrognosisTherapyEngine } from '../storage/therapy/prognosis-therapy-engine.js';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
@@ -15,6 +16,7 @@ let cleanupExecutor: SafeCleanupExecutor | null = null;
 const volumeProvider = new WindowsVolumeProvider();
 const fileInspector = new FileInspector();
 const recognitionEngine = new RecognitionEngine();
+const prognosisTherapyEngine = new PrognosisTherapyEngine();
 
 // Deterministic smoke-test hooks for restricted CI/desktop sandboxes.
 if (process.env.NCL_USER_DATA_PATH) app.setPath('userData', path.resolve(process.env.NCL_USER_DATA_PATH));
@@ -58,7 +60,8 @@ ipcMain.handle('ncl:select-folder', async () => {
 ipcMain.handle('ncl:list-volumes', () => volumeProvider.list());
 ipcMain.handle('ncl:inspect-file', async (_event, request: FileInspectionRequest) => {
   const inspection = await fileInspector.inspect(request);
-  return { ...inspection, recognition: recognitionEngine.recognize(inspection) };
+  const withRecognition = { ...inspection, recognition: recognitionEngine.recognize(inspection) };
+  return { ...withRecognition, guidance: prognosisTherapyEngine.evaluate(withRecognition) };
 });
 
 ipcMain.handle('ncl:start-scan', async (_event, rootPath: string): Promise<ScanResult> => {

@@ -107,6 +107,48 @@ export type RecognitionStatus = 'RECOGNIZED' | 'PROBABLE' | 'AMBIGUOUS' | 'UNKNO
 export type RecognitionField = 'NAME' | 'PATH' | 'EXTENSION' | 'CONTEXT' | 'APPLICATION_ID' | 'CATEGORY' | 'PRODUCT_NAME' | 'EVIDENCE_CODE';
 export type RecognitionOperator = 'EQUALS' | 'MATCHES' | 'INCLUDES' | 'NOT_MATCHES';
 export type EvidenceHierarchyLevel = 1 | 2 | 3 | 4 | 5 | 6;
+export type PrognosisStatus = 'KNOWN' | 'CONDITIONAL' | 'INSUFFICIENT_EVIDENCE' | 'UNKNOWN';
+export type ImpactLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL' | 'UNKNOWN';
+export type Recoverability =
+  | 'EASILY_RECREATABLE'
+  | 'RECREATABLE_WITH_TOOL'
+  | 'RECOVERABLE_FROM_RECYCLE_BIN'
+  | 'REINSTALLABLE'
+  | 'USER_DATA_LOSS_POSSIBLE'
+  | 'ENVIRONMENT_LOSS_POSSIBLE'
+  | 'UNKNOWN';
+export type TherapyRecommendation =
+  | 'KEEP'
+  | 'CLEAN'
+  | 'REVIEW'
+  | 'REMOVE_VIA_APPLICATION'
+  | 'REMOVE_VIA_SYSTEM_TOOL'
+  | 'UNINSTALL'
+  | 'MOVE'
+  | 'ARCHIVE'
+  | 'COMPACT'
+  | 'EMPTY_RECYCLE_BIN'
+  | 'RECREATE'
+  | 'DO_NOT_DELETE_DIRECTLY'
+  | 'INSUFFICIENT_EVIDENCE';
+export type TherapyMethod =
+  | 'DELETE_FILE'
+  | 'RECYCLE_BIN'
+  | 'APPLICATION_SETTINGS'
+  | 'WINDOWS_SETTINGS'
+  | 'PACKAGE_MANAGER'
+  | 'SDK_MANAGER'
+  | 'AVD_MANAGER'
+  | 'WSL_MANAGEMENT'
+  | 'UNINSTALLER'
+  | 'MOVE_FILE'
+  | 'ARCHIVE_FILE'
+  | 'COMPACTION'
+  | 'MANUAL_REVIEW'
+  | 'NONE';
+export type AutomationEligibility = 'NOT_AUTOMATABLE' | 'GUIDANCE_ONLY' | 'ELIGIBLE_FOR_FUTURE_AUTOMATION' | 'ALREADY_ALLOWLISTED';
+export type DirectDeleteSafety = 'DIRECT_DELETE_ACCEPTABLE' | 'DIRECT_DELETE_NOT_RECOMMENDED' | 'DIRECT_DELETE_DANGEROUS' | 'DIRECT_DELETE_UNKNOWN';
+export type TherapyReversibility = 'EASY' | 'TOOL_DEPENDENT' | 'BACKUP_DEPENDENT' | 'NOT_GUARANTEED' | 'NOT_APPLICABLE' | 'UNKNOWN';
 export type RecommendationType =
   | 'REVIEW'
   | 'CLEAN_CANDIDATE'
@@ -358,6 +400,80 @@ export interface RecognitionResult {
   recommendation: 'NOT_PROVIDED';
 }
 
+export interface TherapyAuditEvidence {
+  type: 'RECOGNITION_EVIDENCE' | 'THERAPY_RULE' | 'RULE_VERSION' | 'CONTEXT' | 'CONFIDENCE' | 'SAFETY_GUARD';
+  code: string;
+  detail: string;
+}
+
+export interface Prognosis {
+  status: PrognosisStatus;
+  impactLevel: ImpactLevel;
+  confidence: InspectionConfidence;
+  consequences: readonly string[];
+  recoverability: readonly Recoverability[];
+  dependencies: readonly string[];
+  warnings: readonly string[];
+  evidence: readonly TherapyAuditEvidence[];
+  unknowns: readonly string[];
+}
+
+export interface Therapy {
+  recommendation: TherapyRecommendation;
+  preferredMethod: TherapyMethod;
+  alternatives: readonly TherapyRecommendation[];
+  prerequisites: readonly string[];
+  warnings: readonly string[];
+  expectedBenefit: {
+    kind: 'SPACE_INVOLVED' | 'POTENTIAL_SPACE_RECOVERY' | 'UNKNOWN';
+    bytes: KnownOrUnknown;
+    description: string;
+  };
+  reversibility: TherapyReversibility;
+  confidence: InspectionConfidence;
+  automationEligibility: AutomationEligibility;
+  directDeleteSafety: DirectDeleteSafety;
+  requiresUserIntent: boolean;
+  evidence: readonly TherapyAuditEvidence[];
+  ruleId: string | 'none';
+  ruleVersion: number | 'unknown';
+}
+
+export interface PrognosisTherapyResult {
+  prognosis: Prognosis;
+  therapy: Therapy;
+  performance: {
+    registryMatchingMs: number;
+    contextOverrideMs: number;
+    totalMs: number;
+  };
+  execution: 'NOT_EXECUTED';
+}
+
+export interface TherapyContextConstraint {
+  locationAny?: readonly FileContextId[];
+  locationNone?: readonly FileContextId[];
+  applicationAny?: readonly string[];
+  protectionAny?: readonly FileInspection['protection']['state'][];
+}
+
+export interface TherapyRule {
+  id: string;
+  version: number;
+  knowledgeId: string;
+  requiredRecognitionConfidence: Exclude<InspectionConfidence, 'UNKNOWN'>;
+  contextConstraints: TherapyContextConstraint;
+  minimumRecognitionEvidence: number;
+  prognosis: Omit<Prognosis, 'confidence' | 'evidence'>;
+  therapy: Omit<Therapy, 'confidence' | 'evidence' | 'ruleId' | 'ruleVersion' | 'expectedBenefit'>;
+  overrides: readonly {
+    id: string;
+    constraints: TherapyContextConstraint;
+    prognosis?: Partial<Omit<Prognosis, 'confidence' | 'evidence'>>;
+    therapy?: Partial<Omit<Therapy, 'confidence' | 'evidence' | 'ruleId' | 'ruleVersion' | 'expectedBenefit'>>;
+  }[];
+}
+
 export interface FileInspectionRequest {
   path: string;
   known?: {
@@ -424,6 +540,7 @@ export interface FileInspection {
   };
   recommendation: 'NOT_PROVIDED';
   recognition?: RecognitionResult;
+  guidance?: PrognosisTherapyResult;
 }
 
 export interface CategoryAnalysis {
