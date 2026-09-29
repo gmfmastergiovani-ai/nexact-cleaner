@@ -10,8 +10,8 @@
 6. **NCL-04A Optimization & Cleanup Recommendation Engine — PASS** — recomendações versionadas, riscos, evidência e simulação read-only.
 7. **NCL-04B Safe Cleanup Execution — PASS** — allowlist, revalidação, confirmação, cancelamento, verificação e auditoria local.
 8. **NCL-05 Desktop Storage UI — PASS** — experiência desktop integrada, progressiva, acessível e homologada visualmente.
-9. **NCL-06 Real Storage Validation** — cenários, volumes e performance representativos.
-10. **NCL-07 Early Access** — distribuição controlada e feedback.
+9. **NCL-06 Real Storage Validation — PASS** — cenários reais, comparação independente, safety hardening, crash/restart e escala de 1 milhão de itens.
+10. **NCL-07 Early Access — LIBERADO** — distribuição controlada e feedback.
 
 ## Backlog pós-V1
 

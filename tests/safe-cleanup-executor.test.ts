@@ -198,6 +198,10 @@ describe('Safe Cleanup revalidation', () => {
     expect((await executor(fixture.auditDirectory).prepare(system)).skippedItems[0].errorCode).toBe('PROTECTED_PATH');
     const synced = { ...fixture.plan, targetPath: 'C:\\Users\\Ana\\OneDrive\\Temp', items: [{ ...fixture.plan.items[0], path: 'C:\\Users\\Ana\\OneDrive\\Temp\\x.tmp' }] };
     expect((await executor(fixture.auditDirectory).prepare(synced)).skippedItems[0].errorCode).toBe('PROTECTED_PATH');
+    const corporateSynced = { ...fixture.plan, targetPath: 'C:\\Users\\Ana\\OneDrive - Empresa\\Temp', items: [{ ...fixture.plan.items[0], path: 'C:\\Users\\Ana\\OneDrive - Empresa\\Temp\\x.tmp' }] };
+    expect((await executor(fixture.auditDirectory).prepare(corporateSynced)).skippedItems[0].errorCode).toBe('PROTECTED_PATH');
+    const brandedDropbox = { ...fixture.plan, targetPath: 'C:\\Users\\Ana\\Dropbox (Empresa)\\Temp', items: [{ ...fixture.plan.items[0], path: 'C:\\Users\\Ana\\Dropbox (Empresa)\\Temp\\x.tmp' }] };
+    expect((await executor(fixture.auditDirectory).prepare(brandedDropbox)).skippedItems[0].errorCode).toBe('PROTECTED_PATH');
   });
 
   it('rejects directories rather than recursively removing them', async () => {

@@ -12,7 +12,7 @@ import type {
   StorageCategory,
 } from '../../shared/contracts.js';
 
-export const RECOMMENDATION_RULESET_VERSION = '2026.09.1';
+export const RECOMMENDATION_RULESET_VERSION = '2026.09.2';
 
 type RuleDecision = {
   type: RecommendationType;
@@ -48,6 +48,9 @@ const isSystemPath = (finding: OptimizationFinding) => {
     || /\\\$recycle\.bin(\\|$)/i.test(path);
 };
 const isRecycleBin = (finding: OptimizationFinding) => hasSegment(finding, ['$recycle.bin']);
+const isSyncedPath = (finding: OptimizationFinding) => segments(finding.path).some((segment) =>
+  /^(onedrive(?:\s+-\s+.+)?|dropbox(?:\s+\(.+\))?|google drive)$/i.test(segment),
+);
 const isKnownUserTemp = (finding: OptimizationFinding) => {
   const path = normalized(finding.path);
   return /\\appdata\\local\\temp(\\|$)/i.test(path) || /\\users\\[^\\]+\\temp(\\|$)/i.test(path);
@@ -103,6 +106,15 @@ export const recommendationRuleRegistry: readonly RecommendationRule[] = Object.
     matches: isSystemPath,
     decide: () => decision('PROTECTED', 'O item está em uma área de sistema ou aplicativos compartilhados.', ['caminho protegido do Windows'], 'HIGH', 'PROTECT', {
       consequence: 'Alterações podem comprometer o Windows ou aplicativos instalados.',
+    }),
+  },
+  {
+    id: 'protect.synced-path', version: 1,
+    description: 'Protect locally synchronized folders before cleanup rules are evaluated.',
+    protectionConstraints: ['Local deletion may propagate to the cloud or other devices.'],
+    matches: isSyncedPath,
+    decide: () => decision('PROTECTED', 'O item está em uma pasta sincronizada e uma exclusão local pode se propagar.', ['segmento conhecido de armazenamento sincronizado'], 'HIGH', 'PROTECT', {
+      consequence: 'Use os controles do provedor de nuvem; o NEXACT não considera esse conteúdo elegível para limpeza.',
     }),
   },
   {

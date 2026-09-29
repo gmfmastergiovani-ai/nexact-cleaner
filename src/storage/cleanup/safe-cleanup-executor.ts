@@ -83,7 +83,9 @@ const isInside = (candidate: string, root: string) => {
   return item === boundary || item.startsWith(`${boundary}${path.sep}`);
 };
 const isSystemPath = (value: string) => /(^|[\\/])(windows|program files|program files \(x86\)|programdata|boot|recovery|system volume information)([\\/]|$)/i.test(path.resolve(value));
-const isSyncedPath = (value: string) => /(^|[\\/])(onedrive|dropbox|google drive)([\\/]|$)/i.test(path.resolve(value));
+const isSyncedPath = (value: string) => path.resolve(value).split(/[\\/]+/).some((segment) =>
+  /^(onedrive(?:\s+-\s+.+)?|dropbox(?:\s+\(.+\))?|google drive)$/i.test(segment),
+);
 const errorCode = (error: unknown) => error && typeof error === 'object' && 'code' in error ? String(error.code) : null;
 const isMissing = (error: unknown) => errorCode(error) === 'ENOENT';
 const itemIdentity = (filePath: string, stats: FileStats) => `${normalized(filePath)}|${stats.size}|${stats.mtime.toISOString()}|${stats.dev}|${stats.ino}`;

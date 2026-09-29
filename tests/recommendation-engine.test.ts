@@ -71,6 +71,18 @@ describe('Optimization Recommendation Engine', () => {
     });
   });
 
+  it.each([
+    'C:\\Users\\Ana\\OneDrive\\.npm-cache\\item.cache',
+    'C:\\Users\\Ana\\OneDrive - Empresa\\Temp\\item.tmp',
+    'C:\\Users\\Ana\\Dropbox (Empresa)\\.npm-cache\\item.cache',
+    'C:\\Users\\Ana\\Google Drive\\Temp\\item.tmp',
+  ])('protects synchronized content before cleanup rules: %s', (path) => {
+    expect(recommendOptimization(finding(path, 'CACHE'))).toMatchObject({
+      type: 'PROTECTED', risk: 'HIGH', reclaimableBytes: 'unknown', suggestedAction: 'PROTECT',
+      ruleId: 'protect.synced-path',
+    });
+  });
+
   it.each<[string, StorageCategory]>([
     ['backup.zip', 'ARCHIVES'], ['installer.exe', 'EXECUTABLES'], ['disk.vhdx', 'DISK_IMAGES'],
     ['drawing.dwg', 'OTHER'], ['records.db', 'DATABASES'], ['contract.pdf', 'DOCUMENTS'],

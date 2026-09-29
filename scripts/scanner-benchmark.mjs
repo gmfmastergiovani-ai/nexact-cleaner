@@ -70,5 +70,6 @@ async function run(label, directoryCount, filesPerDirectory) {
 const results = [
   await run('10k', 100, 100),
   await run('100k', 100, 1_000),
+  await run('1m', 100, 10_000),
 ];
 console.log(JSON.stringify({ generatedAt: new Date().toISOString(), results }, null, 2));

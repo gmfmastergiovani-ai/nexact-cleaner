@@ -20,6 +20,8 @@
     "probe:safe-cleanup": "npm run build:electron && node scripts/safe-cleanup-probe.mjs",
     "audit:ncl05:visual": "node scripts/ncl05-visual-audit.mjs",
     "audit:ncl05:cancel": "node scripts/ncl05-cancel-smoke.mjs",
+    "audit:ncl06:progressive": "npm run build:electron && node scripts/ncl06-progressive-scan.mjs",
+    "audit:ncl06:controlled": "npm run build:electron && node scripts/ncl06-controlled-validation.mjs --i-understand-this-deletes-controlled-fixtures",
     "package:dir": "npm run build && electron-builder --dir",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
