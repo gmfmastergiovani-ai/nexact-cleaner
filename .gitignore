@@ -1,7 +1,15 @@
 node_modules/
 dist/
+!website/dist/
+!website/dist/**
 dist-electron/
 release/
+website/.sites-checkout/
+website/.sites-checkout-*/
+website/.sites-runtime/
+website/dist/downloads/*.exe
+website/dist/downloads/parts/
+website-publish/
 .npm-cache/
 .electron-cache/
 .electron-builder-cache/

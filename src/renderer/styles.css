@@ -39,10 +39,11 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .app-shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 5; display: flex; flex-direction: column; width: 236px; padding: 26px 16px 20px; border-right: 1px solid var(--border-soft); background: linear-gradient(180deg, #0e1723, #0b121b); }
 .brand { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 10px; }
-.brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--accent); color: #091813; font-size: 20px; font-weight: 900; }
-.brand strong, .brand span { display: block; line-height: 1.12; }
+.brand-mark { width: 38px; height: 38px; object-fit: contain; }
+.brand strong, .brand span, .brand small { display: block; line-height: 1.12; }
 .brand strong { font-size: 11px; letter-spacing: .16em; color: var(--accent); }
 .brand span { margin-top: 3px; font-size: 18px; font-weight: 760; }
+.brand small { margin-top: 4px; color: #6f8396; font-size: 8px; letter-spacing: .03em; }
 .sidebar nav { display: grid; gap: 5px; margin-top: 44px; }
 .sidebar nav button { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 12px; min-height: 46px; padding: 0 13px; background: transparent; color: #93a5b7; text-align: left; font-weight: 650; }
 .sidebar nav button:hover { background: #162333; color: #dce6ee; }
@@ -50,6 +51,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px 
 .sidebar nav button small { color: #758799; font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
 .privacy-note { margin-top: auto; padding: 15px; border: 1px solid var(--border-soft); border-radius: 13px; color: #c8d4df; font-size: 12px; font-weight: 700; background: #0e1925; }
 .privacy-note p { margin: 7px 0 0 15px; color: #71869a; font-size: 10px; font-weight: 500; line-height: 1.45; }
+.privacy-note small { display: block; margin: 9px 0 0 15px; color: #5f7488; font-size: 8px; font-weight: 600; }
 .privacy-dot { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(102,227,196,.08); }
 
 .workspace { grid-column: 2; min-width: 0; min-height: 100vh; background: radial-gradient(circle at 92% 0%, rgba(49,91,103,.16), transparent 31%), var(--bg); }

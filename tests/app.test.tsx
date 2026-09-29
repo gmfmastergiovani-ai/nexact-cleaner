@@ -52,6 +52,8 @@ describe('NEXACT Storage desktop UI', () => {
   it('uses Storage Manager branding and exposes the full primary navigation', () => {
     render(<App />);
     expect(screen.getByText('Storage')).toBeInTheDocument();
+    expect(screen.getAllByText('0.1.0 · Early Access').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Sem telemetria/)).toBeInTheDocument();
     const navigation = screen.getByRole('navigation', { name: 'Navegação principal' });
     for (const name of ['Visão geral', 'Armazenamento', 'Otimização', 'Histórico']) expect(within(navigation).getByRole('button', { name })).toBeInTheDocument();
     expect(within(navigation).getByRole('button', { name: /Cloud/ })).toHaveTextContent('Em breve');

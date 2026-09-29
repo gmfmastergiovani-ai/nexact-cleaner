@@ -1,0 +1,30 @@
+NEXACT Storage 0.1.0 Early Access
+Release date: 2026-09-29
+Platform: Windows x64
+
+NEXACT Storage is a local-first storage manager with volume overview,
+progressive scanning, hotspot drill-down, content categories, Large Files,
+Top Extensions, Development Awareness, explainable recommendations,
+Simulation, allowlisted Safe Cleanup and local audit.
+
+Safety model
+- No automatic cleanup.
+- Explicit selection, Simulation and confirmation are required.
+- Items are revalidated immediately before action.
+- Modified items are skipped.
+- Cleanup is limited to allowlisted LOW rules.
+- Protected, synchronized and ambiguous personal paths remain blocked.
+- Authorized DELETE is permanent and does not use the Recycle Bin.
+- No Registry Cleaner, RAM optimizer, network changes or driver management.
+
+Known limitations
+- Windows x64 only for this initial release.
+- Physical bytes and cloud-only state may remain unknown.
+- Cloud and persistent history are not implemented.
+- Cleanup is deliberately limited.
+- This Early Access build is unsigned.
+
+Installer
+NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe
+Bytes: 112597156
+SHA-256: D691472D01056EC20FCC9AF0D71D3549704D23F8CC25BBDEBDA5C245FDA1A93C

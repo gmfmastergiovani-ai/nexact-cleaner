@@ -1,35 +1,39 @@
 # NEXACT Storage
 
-Gerenciador de armazenamento desktop local-first. `NEXACT Storage` é o branding provisório adotado no NCL-05 até a definição comercial definitiva.
+**NEXACT Storage ajuda você a entender, analisar, otimizar e limpar seu armazenamento com segurança.**
 
-O NCL-02 identifica concentrações de consumo com diagnóstico progressivo, drill-down, breadcrumbs, explicações auditáveis e sinalização explícita de resultados parciais. Ele não classifica itens como lixo e não oferece ações destrutivas.
+O NEXACT Storage é um gerenciador de armazenamento desktop local-first para Windows x64. Ele apresenta volumes, encontra pontos de maior consumo, classifica conteúdo, destaca arquivos grandes e extensões dominantes e transforma evidências em recomendações explicáveis.
 
-O NCL-03 acrescenta compreensão do conteúdo com classificação determinística, categorias, Top Extensions, Large Files e reconhecimento conservador de contextos de desenvolvimento/cache, preservando a política read-only.
+## Early Access 0.1.0
 
-O NCL-04A transforma evidências em recomendações versionadas e auditáveis, separa limpeza, otimização, recriação e proteção, e gera apenas planos de simulação `PREVIEW_ONLY`. Nenhuma ação é executada.
+Esta versão inclui:
 
-O NCL-04B habilita execução sequencial somente para temporários e caches explicitamente allowlisted, com revalidação dupla, confirmação única, kill switch, cancelamento, pós-verificação e audit log local.
+- Storage Scanner e Critical Point Finder com drill-down;
+- Storage Analyzer com categorias, Large Files, Top Extensions e Development Awareness;
+- Optimization Center com recomendações explicáveis e níveis de risco;
+- Simulation read-only;
+- Safe Cleanup restrito a regras `LOW` explicitamente allowlisted;
+- revalidação, confirmação, cancelamento e auditoria local.
 
-O NCL-05 reúne volumes, análise, Explorer, conteúdo, otimizações, simulação e execução segura em uma experiência desktop progressiva e acessível. Cloud e histórico persistente continuam fora deste marco.
+Não há limpeza automática. Arquivos alterados depois da análise são ignorados e áreas protegidas não são elegíveis. A exclusão autorizada é permanente e não utiliza a Lixeira.
 
-## Desenvolvimento
+O produto não possui Registry Cleaner, otimizador de RAM, gerenciamento de rede ou alteração de drivers. Cloud e histórico persistente ainda não foram implementados.
+
+## Documentação
+
+- [Guia do usuário](docs/NCL-USER-GUIDE.md)
+- [Release notes 0.1.0 Early Access](docs/NCL-07-RELEASE-NOTES.md)
+- [Privacidade](docs/NCL-PRIVACY.md)
+- [Segurança](docs/NCL-00-SECURITY.md)
+- [Homologação real](docs/NCL-06-REAL-STORAGE-VALIDATION.md)
+
+## Desenvolvimento e verificação
 
 ```powershell
-npm install
-npm run dev
-```
-
-## Verificação
-
-```powershell
+npm ci
 npm run verify
 npm run package:dir
-npm run benchmark:scanner
-npm run probe:scanner -- C:\caminho\para\pasta
-npm run probe:hotspots -- C:\caminho\para\pasta
-npm run probe:recommendations -- C:\caminho\para\pasta
-npm run probe:safe-cleanup
-npm run benchmark:analyzer
+npm run package:installer
 ```
 
-Consulte [produto](docs/NCL-00-PRODUCT.md), [arquitetura](docs/NCL-00-ARCHITECTURE.md), [segurança](docs/NCL-00-SECURITY.md), [Critical Point Finder](docs/NCL-02-CRITICAL-POINT-FINDER.md), [Storage Analyzer](docs/NCL-03-STORAGE-ANALYZER.md), [Recommendation Engine](docs/NCL-04A-RECOMMENDATION-ENGINE.md), [Safe Cleanup](docs/NCL-04B-SAFE-CLEANUP.md), [Desktop UI](docs/NCL-05-DESKTOP-UI.md), [homologação NCL-05](docs/NCL-05-HOMOLOGATION.md) e [roadmap](docs/NCL-ROADMAP.md).
+O instalador Early Access é distribuído sem assinatura de código enquanto não houver certificado institucional autorizado. Sempre confira o SHA-256 publicado antes da instalação.

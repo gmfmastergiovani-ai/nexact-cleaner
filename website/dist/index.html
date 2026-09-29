@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#08111f">
+  <meta name="description" content="NEXACT Storage ajuda você a entender, analisar, otimizar e limpar seu armazenamento com segurança.">
+  <title>NEXACT Storage — Early Access</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2308111f'/%3E%3Cpath d='M14 17 32 7l18 10-18 10z' fill='%231b4c9b'/%3E%3Cpath d='m14 29 18 10 18-10v11L32 50 14 40z' fill='%2300dfba'/%3E%3C/svg%3E">
+  <style>
+    :root{font-family:Inter,"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#edf4fb;background:#08111f;--panel:#101c2a;--panel2:#132436;--line:#24394d;--muted:#91a5b8;--mint:#45e0bd;--blue:#4d8cff;--amber:#f1c66d;color-scheme:dark}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(circle at 85% 4%,rgba(41,101,130,.28),transparent 27rem),#08111f}a{color:inherit}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}.topbar{display:flex;align-items:center;justify-content:space-between;min-height:82px;border-bottom:1px solid rgba(255,255,255,.07)}.brand{display:flex;align-items:center;gap:12px;text-decoration:none}.brand img{width:42px;height:42px}.brand strong,.brand span{display:block}.brand strong{font-size:.72rem;letter-spacing:.16em;color:var(--mint)}.brand span{font-size:1.15rem;font-weight:750}.topbar nav{display:flex;gap:24px}.topbar nav a{color:#a9bac9;text-decoration:none;font-size:.9rem}.topbar nav a:hover{color:#fff}.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(330px,.85fr);align-items:center;gap:64px;padding:92px 0 76px}.eyebrow{margin:0 0 18px;color:var(--mint);font-size:.75rem;font-weight:800;letter-spacing:.15em;text-transform:uppercase}.hero h1{max-width:760px;margin:0;font-size:clamp(3.2rem,7vw,6.8rem);line-height:.91;letter-spacing:-.065em}.hero h1 span{display:block;color:var(--mint)}.lede{max-width:650px;margin:30px 0 0;color:#afbecc;font-size:1.15rem;line-height:1.7}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:34px}.button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border:1px solid var(--mint);border-radius:11px;background:var(--mint);color:#061611;font-weight:800;text-decoration:none}.button.secondary{border-color:#365069;background:transparent;color:#dce7f0}.release-card{position:relative;padding:28px;border:1px solid #2a4655;border-radius:24px;background:linear-gradient(150deg,rgba(18,39,52,.97),rgba(12,25,38,.96));box-shadow:0 35px 90px rgba(0,0,0,.32)}.release-card:before{content:"";position:absolute;inset:-1px auto -1px -1px;width:3px;border-radius:24px 0 0 24px;background:linear-gradient(var(--mint),var(--blue))}.release-card img{display:block;width:112px;height:112px;margin-bottom:28px}.release-card h2{margin:0 0 8px;font-size:1.6rem}.meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0}.meta div{padding:13px;border:1px solid var(--line);border-radius:11px;background:#0b1723}.meta span,.meta strong{display:block}.meta span{color:#71889e;font-size:.72rem}.meta strong{margin-top:5px;font-size:.9rem}.hash{overflow-wrap:anywhere;color:#748da2;font:600 .68rem/1.55 ui-monospace,Consolas,monospace}.section{padding:78px 0;border-top:1px solid rgba(255,255,255,.07)}.section-heading{display:grid;grid-template-columns:.8fr 1.2fr;gap:40px;margin-bottom:36px}.section h2{margin:0;font-size:clamp(2rem,4vw,3.5rem);letter-spacing:-.045em}.section-heading p{margin:0;color:var(--muted);font-size:1.05rem;line-height:1.7}.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.flow article,.feature{padding:22px;border:1px solid var(--line);border-radius:16px;background:rgba(16,28,42,.82)}.flow b{color:var(--mint);font:800 .75rem ui-monospace,monospace}.flow h3{margin:28px 0 8px}.flow p,.feature p,.safety p,.limits li{color:var(--muted);line-height:1.6}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.feature:first-child{grid-column:span 2}.feature h3{margin:0 0 10px;font-size:1.08rem}.feature p{margin:0;font-size:.9rem}.safety{display:grid;grid-template-columns:1fr 1fr;gap:14px}.safety article{padding:28px;border:1px solid #285143;border-radius:18px;background:rgba(21,55,46,.36)}.safety article:last-child{border-color:#4d4633;background:rgba(68,56,30,.25)}.safety h3{margin:0 0 12px}.safety ul,.limits{margin:0;padding-left:20px}.safety li{margin:10px 0;color:#b9c8d4;line-height:1.5}.download{display:grid;grid-template-columns:1fr auto;align-items:center;gap:28px;padding:32px;border:1px solid #335a50;border-radius:20px;background:linear-gradient(135deg,rgba(27,74,63,.42),rgba(16,28,42,.92))}.download h2{font-size:2rem}.download p{color:#9eb2c2}.fine{color:#71869a;font-size:.78rem;line-height:1.6}.privacy{max-width:780px}.privacy h3{margin-top:30px}.privacy p{color:var(--muted);line-height:1.7}footer{display:flex;justify-content:space-between;gap:24px;padding:34px 0 46px;color:#6f8498;font-size:.78rem;border-top:1px solid rgba(255,255,255,.07)}@media(max-width:800px){.topbar nav{display:none}.hero,.section-heading,.safety,.download{grid-template-columns:1fr}.hero{padding-top:58px}.hero h1{font-size:clamp(3rem,15vw,5rem)}.flow{grid-template-columns:1fr 1fr}.features{grid-template-columns:1fr}.feature:first-child{grid-column:auto}.download .button{width:100%}}@media(max-width:500px){.wrap{width:min(100% - 28px,1120px)}.flow{grid-template-columns:1fr}.hero{gap:40px}.meta{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header class="wrap topbar">
+    <a class="brand" href="#inicio"><img src="assets/nexact-storage-icon.png" alt=""><span><strong>NEXACT</strong><span>Storage</span></span></a>
+    <nav aria-label="Principal"><a href="#recursos">Recursos</a><a href="#seguranca">Segurança</a><a href="#download">Download</a><a href="#privacidade">Privacidade</a></nav>
+  </header>
+  <main id="inicio">
+    <section class="wrap hero">
+      <div><p class="eyebrow">Early Access · Windows x64</p><h1>Analyze. Understand.<span>Optimize. Clean.</span></h1><p class="lede">NEXACT Storage ajuda você a entender, analisar, otimizar e limpar seu armazenamento com segurança — com diagnóstico primeiro e nenhuma limpeza automática.</p><div class="actions"><a class="button" href="#download">Baixar 0.1.0</a><a class="button secondary" href="#seguranca">Conheça as proteções</a></div></div>
+      <aside class="release-card" aria-label="Informações da versão"><img src="assets/nexact-storage-icon.png" alt="Ícone do NEXACT Storage"><p class="eyebrow">Release atual</p><h2>NEXACT Storage 0.1.0</h2><span class="fine">UNSIGNED EARLY ACCESS</span><div class="meta"><div><span>Canal</span><strong>Early Access</strong></div><div><span>Plataforma</span><strong>Windows x64</strong></div><div><span>Modelo</span><strong>Local-first</strong></div><div><span>Limpeza</span><strong>Allowlist LOW</strong></div></div><p class="hash">SHA-256: <span id="sha">D691472D01056EC20FCC9AF0D71D3549704D23F8CC25BBDEBDA5C245FDA1A93C</span></p></aside>
+    </section>
+    <section class="section" id="recursos"><div class="wrap"><div class="section-heading"><h2>Veja o espaço antes de agir.</h2><p>O fluxo começa pelo diagnóstico e preserva a separação entre o que foi encontrado, o que merece revisão e o que pode realmente ser executado.</p></div><div class="flow"><article><b>01</b><h3>Analyze</h3><p>Volumes e pastas com progresso, cancelamento e resultados parciais explícitos.</p></article><article><b>02</b><h3>Understand</h3><p>Hotspots, categorias, arquivos grandes, extensões e contexto de desenvolvimento.</p></article><article><b>03</b><h3>Optimize</h3><p>Recomendações explicáveis, risco visível e Simulation sem alterações.</p></article><article><b>04</b><h3>Clean</h3><p>Confirmação, revalidação, allowlist e relatório de cada item.</p></article></div><div class="features" style="margin-top:12px"><article class="feature"><h3>Critical Point Finder + drill-down</h3><p>Encontre as maiores concentrações e navegue pelos sub-hotspots usando agregações já coletadas.</p></article><article class="feature"><h3>Storage Analyzer</h3><p>Categorias, Large Files e Top Extensions com evidência determinística.</p></article><article class="feature"><h3>Development Awareness</h3><p>Reconhece contextos como projetos, builds e caches sem chamá-los automaticamente de lixo.</p></article><article class="feature"><h3>Optimization Center</h3><p>Explica regra, evidência, consequência, risco e ação sugerida.</p></article><article class="feature"><h3>Auditoria local</h3><p>Registra estados da execução no próprio computador para revisão posterior.</p></article></div></div></section>
+    <section class="section" id="seguranca"><div class="wrap"><div class="section-heading"><h2>Conservador por projeto.</h2><p>As barreiras reduzem risco sem alegar segurança absoluta. A decisão destrutiva continua nas mãos do usuário.</p></div><div class="safety"><article><h3>Antes de excluir</h3><ul><li>Nenhuma limpeza automática.</li><li>Simulation e confirmação obrigatórias.</li><li>Revalidação imediata; item alterado é ignorado.</li><li>Execução limitada a regras LOW na allowlist.</li><li>Áreas pessoais, sincronizadas e de sistema protegidas.</li></ul></article><article><h3>O que o produto não faz</h3><ul><li>Não limpa Registry.</li><li>Não “otimiza” RAM.</li><li>Não altera rede ou adaptadores.</li><li>Não gerencia nem reinstala drivers.</li><li>Não envia telemetria ou caminhos.</li><li>DELETE autorizado é permanente e não usa a Lixeira.</li></ul></article></div></div></section>
+    <section class="section" id="download"><div class="wrap"><div class="download"><div><p class="eyebrow">Download Center</p><h2>NEXACT Storage 0.1.0 Early Access</h2><p>Instalador para Windows x64. Build sem assinatura institucional; confira o SHA-256 antes de executar.</p><p class="fine">Tamanho: <span id="bytes">112597156</span> bytes · SHA-256: <span id="download-sha">D691472D01056EC20FCC9AF0D71D3549704D23F8CC25BBDEBDA5C245FDA1A93C</span></p><p class="fine"><a href="downloads/SHA256SUMS.txt">SHA256SUMS</a> · <a href="NEXACT-Storage-0.1.0-Early-Access-Release-Notes.txt">Release notes</a></p></div><button class="button" id="download-installer" type="button">Baixar instalador</button></div><p class="fine" id="download-status" role="status" aria-live="polite">O download é montado localmente a partir de partes verificáveis do mesmo instalador homologado.</p><h3 style="margin-top:36px">Limitações conhecidas</h3><ul class="limits"><li>Windows x64 inicialmente.</li><li>Bytes físicos e estado cloud-only podem permanecer desconhecidos.</li><li>Cloud ainda não foi implementado.</li><li>Histórico persistente ainda não foi implementado.</li><li>A limpeza é deliberadamente limitada a temporários e caches conhecidos de baixo risco.</li></ul></div></section>
+    <section class="section" id="privacidade"><div class="wrap privacy"><p class="eyebrow">Privacidade</p><h2>A análise ocorre localmente.</h2><p>A versão 0.1.0 não implementa telemetria, analytics, crash reporting remoto ou upload de nomes, caminhos, conteúdo e métricas de armazenamento. Scans permanecem na memória da sessão; somente operações de limpeza geram auditoria local.</p><h3>Cloud é futuro</h3><p>Não há conexão, sincronização ou migração Cloud nesta versão. Pastas sincronizadas são protegidas e não são elegíveis para cleanup.</p><h3>Early Access</h3><p>Esta versão passou por validação real e gates destrutivos, mas continua em validação e evolução. Revise sempre a Simulation e preserve backups adequados para dados importantes.</p></div></section>
+  </main>
+  <footer class="wrap"><span>© 2026 NEXACT</span><span>NEXACT Storage · 0.1.0 Early Access</span></footer>
+  <script>
+    const installerParts = Array.from({length: 11}, (_, index) => `downloads/parts/NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part${String(index + 1).padStart(2, '0')}`);
+    const installerBytes = 112597156;
+    const installerSha256 = 'D691472D01056EC20FCC9AF0D71D3549704D23F8CC25BBDEBDA5C245FDA1A93C';
+    const installerName = 'NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe';
+    const downloadButton = document.querySelector('#download-installer');
+    const downloadStatus = document.querySelector('#download-status');
+    downloadButton.addEventListener('click', async () => {
+      downloadButton.disabled = true;
+      try {
+        const chunks = [];
+        let received = 0;
+        for (const [index, url] of installerParts.entries()) {
+          downloadStatus.textContent = `Baixando parte ${index + 1} de ${installerParts.length}…`;
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`parte ${index + 1}: HTTP ${response.status}`);
+          const chunk = await response.arrayBuffer();
+          chunks.push(chunk);
+          received += chunk.byteLength;
+        }
+        if (received !== installerBytes) throw new Error(`tamanho inesperado: ${received}`);
+        downloadStatus.textContent = 'Verificando SHA-256…';
+        const joined = new Uint8Array(received);
+        let offset = 0;
+        for (const chunk of chunks) { joined.set(new Uint8Array(chunk), offset); offset += chunk.byteLength; }
+        const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', joined))].map((byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+        if (digest !== installerSha256) throw new Error(`SHA-256 inesperado: ${digest}`);
+        const objectUrl = URL.createObjectURL(new Blob([joined], {type: 'application/vnd.microsoft.portable-executable'}));
+        const anchor = document.createElement('a');
+        anchor.href = objectUrl;
+        anchor.download = installerName;
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+        downloadStatus.textContent = 'Download preparado e SHA-256 verificado.';
+      } catch (error) {
+        downloadStatus.textContent = `Não foi possível preparar o download: ${error instanceof Error ? error.message : String(error)}`;
+      } finally {
+        downloadButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

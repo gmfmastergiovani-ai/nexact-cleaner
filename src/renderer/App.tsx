@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import productIcon from './assets/nexact-storage-icon.png';
 import { createDiagnosis } from '../disk/critical-point-finder';
 import {
   buildOptimizationRecommendations,
@@ -27,6 +28,7 @@ type Page = 'overview' | 'storage' | 'optimization' | 'history' | 'cloud';
 type StorageView = 'location' | 'categories' | 'large-files' | 'extensions';
 
 const EXECUTABLE_RULES = new Set(['cleanup.known-user-temp@1', 'cleanup.known-package-cache@1']);
+const RELEASE_LABEL = '0.1.0 · Early Access';
 const categoryLabels: Record<StorageCategory, string> = {
   DOCUMENTS: 'Documentos', IMAGES: 'Imagens', VIDEOS: 'Vídeos', AUDIO: 'Áudio',
   ARCHIVES: 'Compactados', INSTALLERS: 'Instaladores', TEMPORARY: 'Temporários', CACHE: 'Cache',
@@ -206,7 +208,7 @@ export function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark" aria-hidden="true">N</div><div><strong>NEXACT</strong><span>Storage</span></div></div>
+        <div className="brand"><img className="brand-mark" src={productIcon} alt="" aria-hidden="true" /><div><strong>NEXACT</strong><span>Storage</span><small>{RELEASE_LABEL}</small></div></div>
         <nav aria-label="Navegação principal">
           {([
             ['overview', 'overview', 'Visão geral'], ['storage', 'storage', 'Armazenamento'], ['optimization', 'spark', 'Otimização'],
@@ -217,7 +219,7 @@ export function App() {
             </button>
           ))}
         </nav>
-        <div className="privacy-note"><span className="privacy-dot" />Processamento local<p>Seus caminhos não saem deste computador.</p></div>
+        <div className="privacy-note"><span className="privacy-dot" />Processamento local<p>Seus caminhos não saem deste computador.</p><small>Sem telemetria · {RELEASE_LABEL}</small></div>
       </aside>
 
       <main className="workspace">

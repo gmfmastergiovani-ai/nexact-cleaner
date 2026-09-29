@@ -2,7 +2,9 @@
   "name": "nexact-cleaner",
   "version": "0.1.0",
   "private": true,
-  "description": "NEXACT Storage — local-first desktop storage manager",
+  "author": "NEXACT",
+  "copyright": "Copyright © 2026 NEXACT",
+  "description": "NEXACT Storage ajuda você a entender, analisar, otimizar e limpar seu armazenamento com segurança.",
   "type": "module",
   "main": "dist-electron/main/main.js",
   "scripts": {
@@ -22,7 +24,8 @@
     "audit:ncl05:cancel": "node scripts/ncl05-cancel-smoke.mjs",
     "audit:ncl06:progressive": "npm run build:electron && node scripts/ncl06-progressive-scan.mjs",
     "audit:ncl06:controlled": "npm run build:electron && node scripts/ncl06-controlled-validation.mjs --i-understand-this-deletes-controlled-fixtures",
-    "package:dir": "npm run build && electron-builder --dir",
+    "package:dir": "npm run build && electron-builder --dir --x64",
+    "package:installer": "npm run build && electron-builder --win nsis --x64",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
@@ -53,10 +56,12 @@
     "wait-on": "latest"
   },
   "build": {
-    "appId": "com.nexact.cleaner",
+    "appId": "com.nexact.storage",
     "productName": "NEXACT Storage",
+    "copyright": "Copyright © 2026 NEXACT",
     "electronDist": "node_modules/electron/dist",
     "directories": {
+      "buildResources": "build",
       "output": "release"
     },
     "files": [
@@ -65,7 +70,32 @@
       "package.json"
     ],
     "win": {
-      "target": "dir"
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "NEXACT Storage",
+      "uninstallDisplayName": "NEXACT Storage 0.1.0 Early Access",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "runAfterFinish": false,
+      "deleteAppDataOnUninstall": true,
+      "artifactName": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.${ext}"
     }
   },
   "allowScripts": {
