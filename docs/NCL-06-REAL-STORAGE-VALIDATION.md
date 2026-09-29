@@ -125,7 +125,7 @@ Com classificação habilitada em 100.100 itens, a mediana foi 498,15 ms, 200.94
 
 - `npm run lint`: aprovado;
 - `npm run typecheck`: aprovado;
-- `npm test`: 152 testes aprovados em 9 arquivos; os 148 testes do NCL-05 foram preservados;
+- `npm test`: 156 testes aprovados em 10 arquivos após o NCL-06A; os 152 testes anteriores ao incidente e os 148 testes do NCL-05 foram preservados;
 - `npm run build`: aprovado;
 - `npm run package:dir`: aprovado;
 - pacote: `release/win-unpacked/NEXACT Storage.exe`;
@@ -142,6 +142,10 @@ Com classificação habilitada em 100.100 itens, a mediana foi 498,15 ms, 200.94
 ## Conclusão
 
 Não foi encontrado caso em que conteúdo pessoal, desconhecido, sincronizado ou de sistema se tornasse elegível para exclusão. O único gap de recomendação observado foi corrigido e coberto por regressões. Scanner, análise, recomendações, simulação, revalidação, execução allowlisted, auditoria, cancelamento e recuperação após restart estão coerentes para distribuição controlada.
+
+### Incidente Wi-Fi NCL-06A
+
+A perda de associação do Realtek 8821CE observada após este marco foi investigada em `docs/NCL-06A-WIFI-INCIDENT-INVESTIGATION.md`. Código, comandos e logs não mostraram mecanismo pelo qual o NCL pudesse alterar a NIC. O mesmo evento de desconexão pelo driver já ocorrera 17 vezes na semana anterior ao incidente, inclusive duas vezes antes da criação da branch NCL-06 no mesmo dia. Classificação: `NO_CAUSAL_LINK_FOUND`; gate: `NCL-06 MAY RESUME`. Guardrails automatizados agora impedem a introdução inadvertida de comandos administrativos de networking.
 
 **NCL-06 HOMOLOGADO — READY_FOR_EARLY_ACCESS**  
 **NCL-07 PUBLICATION LIBERADO**

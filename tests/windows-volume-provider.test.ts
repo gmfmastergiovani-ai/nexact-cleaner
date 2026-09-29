@@ -37,4 +37,16 @@ describe('WindowsVolumeProvider', () => {
     };
     expect(await new WindowsVolumeProvider(runner).list()).toEqual([]);
   });
+
+  it('invokes only the read-only DriveInfo inventory command', async () => {
+    const run = vi.fn().mockResolvedValue('[]');
+    await new WindowsVolumeProvider({ run }).list();
+    expect(run).toHaveBeenCalledOnce();
+    const [command, args] = run.mock.calls[0] as [string, string[]];
+    expect(command).toBe('powershell.exe');
+    const script = args.at(-1) ?? '';
+    expect(script).toContain('[System.IO.DriveInfo]::GetDrives()');
+    expect(script).toContain('ConvertTo-Json');
+    expect(script).not.toMatch(/netsh|NetAdapter|PnpDevice|Service|powercfg|reg(?:\.exe)?\s+(?:add|delete)|Set-ItemProperty/i);
+  });
 });
