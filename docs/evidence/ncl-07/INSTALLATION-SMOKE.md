@@ -1,8 +1,11 @@
 # NCL-07 — Installed Smoke Evidence
 
-Data: 2026-09-29  
-Artefato: `NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe`  
-Bytes: `112597156`  
+Data: 2026-09-29
+
+Artefato: `NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe`
+
+Bytes: `112597156`
+
 SHA-256: `D691472D01056EC20FCC9AF0D71D3549704D23F8CC25BBDEBDA5C245FDA1A93C`
 
 ## Instalação

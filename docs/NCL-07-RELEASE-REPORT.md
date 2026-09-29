@@ -1,10 +1,15 @@
 # NCL-07 — Relatório de release e publicação
 
-Data: 2026-09-29  
-Baseline homologado: `c68f408dbd5ba06413b789590a3f1e4e31f10757`  
-Produto: NEXACT Storage  
-Versão: `0.1.0`  
-Canal: Early Access  
+Data: 2026-09-29
+
+Baseline homologado: `c68f408dbd5ba06413b789590a3f1e4e31f10757`
+
+Produto: NEXACT Storage
+
+Versão: `0.1.0`
+
+Canal: Early Access
+
 Plataforma: Windows x64
 
 ## Resultado

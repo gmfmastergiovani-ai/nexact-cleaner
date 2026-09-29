@@ -1,6 +1,7 @@
 # Privacidade — NEXACT Storage
 
-Versão da declaração: 0.1.0 Early Access  
+Versão da declaração: 0.1.0 Early Access
+
 Data: 2026-09-29
 
 ## Princípio

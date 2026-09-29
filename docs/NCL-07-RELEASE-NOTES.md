@@ -1,7 +1,9 @@
 # NEXACT Storage 0.1.0 Early Access — Release Notes
 
-Data da release: 2026-09-29  
-Canal: Early Access  
+Data da release: 2026-09-29
+
+Canal: Early Access
+
 Plataforma: Windows x64
 
 ## O que é
