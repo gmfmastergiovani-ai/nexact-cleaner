@@ -83,6 +83,8 @@ export type OfficialClaimStatus = 'SUPPORTED' | 'PARTIALLY_SUPPORTED' | 'CONFLIC
 export type OfficialSourceType = 'PRODUCT_DOCUMENTATION' | 'SUPPORT_ARTICLE' | 'TECHNICAL_GUIDE' | 'DOWNLOAD_CATALOG';
 export type OfficialSourceStatus = 'AVAILABLE' | 'STALE' | 'UNAVAILABLE' | 'REJECTED';
 export type OfficialResearchStatus = 'COMPLETE' | 'PARTIAL' | 'OFFLINE' | 'TIMEOUT' | 'CANCELLED' | 'FAILED' | 'UNAVAILABLE';
+export type AdvisorProviderStatus = 'AVAILABLE' | 'OFFLINE' | 'TIMEOUT' | 'UNAUTHORIZED' | 'RATE_LIMITED' | 'FAILED';
+export type AdvisorMessageRole = 'USER' | 'ADVISOR';
 export type KnowledgeCategory =
   | 'SYSTEM_COMPONENT'
   | 'APPLICATION_COMPONENT'
@@ -427,6 +429,102 @@ export interface OfficialResearchResult {
   observations: readonly OfficialResearchObservation[];
   errors: readonly string[];
   libraryUpdated: false;
+}
+
+export interface AdvisorContext {
+  schemaVersion: 1;
+  fileDisplayName: string;
+  generalizedLocation: string;
+  logicalSize: KnownOrUnknown;
+  category: KnowledgeCategory;
+  recognition: {
+    knowledgeId: string | 'unknown';
+    canonicalName: string;
+    confidence: InspectionConfidence;
+    status: RecognitionStatus;
+    technology: string | 'unknown';
+  };
+  application: { name: string; vendor: string } | 'unknown';
+  knowledgeClaims: readonly { id: string; statement: string; status: OfficialClaimStatus }[];
+  officialKnowledge: {
+    id: string;
+    version: number;
+    status: OfficialKnowledgeStatus;
+    allowedSourceIds: readonly string[];
+  } | 'unavailable';
+  prognosis: {
+    status: PrognosisStatus;
+    impactLevel: ImpactLevel;
+    consequences: readonly string[];
+    recoverability: readonly Recoverability[];
+    warnings: readonly string[];
+  };
+  therapy: {
+    recommendation: TherapyRecommendation;
+    preferredMethod: TherapyMethod;
+    directDeleteSafety: DirectDeleteSafety;
+    prerequisites: readonly string[];
+    warnings: readonly string[];
+    ruleId: string | 'none';
+    ruleVersion: number | 'unknown';
+  };
+  protection: FileInspection['protection']['state'];
+  unknowns: readonly string[];
+}
+
+export interface AdvisorConversationMessage {
+  role: AdvisorMessageRole;
+  text: string;
+}
+
+export interface AdvisorAskRequest {
+  inspection: FileInspection;
+  userQuestion: string;
+  userIntent?: string;
+  history?: readonly AdvisorConversationMessage[];
+}
+
+export interface AdvisorProviderDescriptor {
+  id: string;
+  model: string;
+  version: string;
+  mode: 'LOCAL_REFERENCE' | 'REMOTE_GATEWAY';
+  capabilities: readonly ('STRUCTURED_RESPONSE' | 'MULTI_TURN' | 'USAGE_REPORTING')[];
+  privacyNotice: string;
+}
+
+export interface AdvisorProviderUsage {
+  inputUnits: number;
+  outputUnits: number;
+  metric: 'CHARACTERS' | 'TOKENS';
+}
+
+export interface AdvisorStructuredResponse {
+  summary: string;
+  whatItIs: string;
+  consequence: string;
+  recommendationExplanation: string;
+  alternatives: readonly string[];
+  questionsForUser: readonly string[];
+  uncertainty: string;
+  sourceReferences: readonly string[];
+}
+
+export interface AdvisorAnswer {
+  answerId: string;
+  status: AdvisorProviderStatus;
+  provider: AdvisorProviderDescriptor;
+  response: AdvisorStructuredResponse;
+  validation: {
+    safe: boolean;
+    fallbackUsed: boolean;
+    codes: readonly string[];
+  };
+  usage: AdvisorProviderUsage;
+  cacheHit: boolean;
+  contextFingerprint: string;
+  performance: { totalMs: number; providerMs: number; validationMs: number };
+  execution: 'NOT_EXECUTED';
 }
 
 export interface WeightedRecognitionEvidence {
@@ -898,4 +996,5 @@ export interface NclApi {
   researchOfficialKnowledge(request: OfficialResearchRequest): Promise<OfficialResearchResult>;
   cancelOfficialResearch(): Promise<boolean>;
   openOfficialSource(url: string): Promise<boolean>;
+  askAdvisor(request: AdvisorAskRequest): Promise<AdvisorAnswer>;
 }

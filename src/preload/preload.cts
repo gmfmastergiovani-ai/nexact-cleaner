@@ -23,6 +23,7 @@ const api: NclApi = {
   researchOfficialKnowledge: (request) => ipcRenderer.invoke('ncl:research-official-knowledge', request) as ReturnType<NclApi['researchOfficialKnowledge']>,
   cancelOfficialResearch: () => ipcRenderer.invoke('ncl:cancel-official-research') as Promise<boolean>,
   openOfficialSource: (url) => ipcRenderer.invoke('ncl:open-official-source', url) as Promise<boolean>,
+  askAdvisor: (request) => ipcRenderer.invoke('ncl:ask-advisor', request) as ReturnType<NclApi['askAdvisor']>,
 };
 
 contextBridge.exposeInMainWorld('ncl', api);

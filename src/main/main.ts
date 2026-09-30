@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { FileInspectionRequest, OfficialResearchRequest, ScanProgress, ScanResult, SimulationPlan } from '../shared/contracts.js';
+import type { AdvisorAskRequest, FileInspectionRequest, OfficialResearchRequest, ScanProgress, ScanResult, SimulationPlan } from '../shared/contracts.js';
 import { SafeCleanupExecutor } from '../storage/cleanup/safe-cleanup-executor.js';
 import { WindowsVolumeProvider } from '../storage/volumes/windows-volume-provider.js';
 import { FileInspector } from '../storage/inspection/file-inspector.js';
@@ -10,6 +10,8 @@ import { RecognitionEngine } from '../storage/recognition/recognition-engine.js'
 import { PrognosisTherapyEngine } from '../storage/therapy/prognosis-therapy-engine.js';
 import { officialKnowledgeLibrary } from '../storage/official-knowledge/official-knowledge-library.js';
 import { OfficialResearchClient, safeOfficialSourceUrl } from '../storage/official-knowledge/official-research-client.js';
+import { AIAdvisorService } from '../storage/advisor/ai-advisor-service.js';
+import { LocalReferenceAdvisorProvider, UnavailableAdvisorProvider } from '../storage/advisor/ai-advisor-provider.js';
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
@@ -20,6 +22,10 @@ const fileInspector = new FileInspector();
 const recognitionEngine = new RecognitionEngine();
 const prognosisTherapyEngine = new PrognosisTherapyEngine();
 const officialResearchClient = new OfficialResearchClient();
+const advisorProvider = process.env.NCL_ADVISOR_PROVIDER === 'disabled'
+  ? new UnavailableAdvisorProvider()
+  : new LocalReferenceAdvisorProvider();
+const advisorService = new AIAdvisorService(advisorProvider);
 
 // Deterministic smoke-test hooks for restricted CI/desktop sandboxes.
 if (process.env.NCL_USER_DATA_PATH) app.setPath('userData', path.resolve(process.env.NCL_USER_DATA_PATH));
@@ -80,6 +86,7 @@ ipcMain.handle('ncl:open-official-source', async (_event, value: string) => {
   await shell.openExternal(url);
   return true;
 });
+ipcMain.handle('ncl:ask-advisor', (_event, request: AdvisorAskRequest) => advisorService.ask(request));
 
 ipcMain.handle('ncl:start-scan', async (_event, rootPath: string): Promise<ScanResult> => {
   if (activeScan) throw new Error('A scan is already running');

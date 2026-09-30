@@ -56,6 +56,7 @@ describe('NEXACT Storage desktop UI', () => {
   let progressListener: ((progress: CleanupProgress) => void) | undefined;
 
   beforeEach(() => {
+    localStorage.clear();
     window.ncl = {
       listVolumes: vi.fn().mockResolvedValue([]), selectFolder: vi.fn().mockResolvedValue('C:\\Demo'),
       startScan: vi.fn().mockResolvedValue(completeResult()), cancelScan: vi.fn().mockResolvedValue(true),
@@ -68,6 +69,7 @@ describe('NEXACT Storage desktop UI', () => {
       researchOfficialKnowledge: vi.fn().mockRejectedValue(new Error('Research not configured in this test')),
       cancelOfficialResearch: vi.fn().mockResolvedValue(true),
       openOfficialSource: vi.fn().mockResolvedValue(true),
+      askAdvisor: vi.fn().mockRejectedValue(new Error('Advisor not configured in this test')),
     } satisfies NclApi;
   });
 
@@ -200,6 +202,51 @@ describe('NEXACT Storage desktop UI', () => {
     expect(window.ncl.researchOfficialKnowledge).toHaveBeenCalledWith(expect.objectContaining({ knowledgeId: 'WSL_EXT4_VHDX' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Abrir fonte' })[0]);
     expect(window.ncl.openOfficialSource).toHaveBeenCalledWith(officialKnowledge.sources[0].url);
+  });
+
+  it('requires Advisor consent, distinguishes its guidance and exposes no execution action', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue(inspectionResult);
+    vi.mocked(window.ncl.askAdvisor).mockResolvedValue({
+      answerId: 'answer-1', status: 'AVAILABLE', cacheHit: false, contextFingerprint: 'fingerprint', execution: 'NOT_EXECUTED',
+      provider: { id: 'ncl-local-reference', model: 'grounded-advisor-v1', version: '1', mode: 'LOCAL_REFERENCE', capabilities: ['STRUCTURED_RESPONSE', 'MULTI_TURN', 'USAGE_REPORTING'], privacyNotice: 'Provider local.' },
+      response: {
+        summary: 'A Terapia NCL recomenda revisão.', whatItIs: 'É um bundle de aplicação.', consequence: 'A remoção pode impedir o carregamento.',
+        recommendationExplanation: 'Mantenha a Terapia NCL como autoridade.', alternatives: ['Manter o item.'],
+        questionsForUser: ['A aplicação ainda usa este bundle?'], uncertainty: 'Baseado nas evidências disponíveis.', sourceReferences: [],
+      },
+      validation: { safe: true, fallbackUsed: false, codes: [] }, usage: { inputUnits: 100, outputUnits: 200, metric: 'CHARACTERS' },
+      performance: { totalMs: 1, providerMs: 0.5, validationMs: 0.1 },
+    });
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    await screen.findByText('Converse sobre este arquivo');
+    fireEvent.click(screen.getByRole('button', { name: 'Conversar sobre este arquivo' }));
+    expect(screen.getByText(/O conteúdo do arquivo, o caminho completo/)).toBeInTheDocument();
+    expect(window.ncl.askAdvisor).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(screen.getByText('Therapy NCL tem prioridade')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'O que acontece se remover?' }));
+    expect(await screen.findByText('A Terapia NCL recomenda revisão.')).toBeInTheDocument();
+    expect(screen.getByText('Provider local de homologação')).toBeInTheDocument();
+    expect(screen.getByText(/Interpreta as evidências; não substitui/)).toBeInTheDocument();
+    expect(window.ncl.askAdvisor).toHaveBeenCalledWith(expect.objectContaining({ userQuestion: 'O que acontece se remover?' }));
+    expect(screen.queryByRole('button', { name: /excluir|limpar|executar|powershell/i })).not.toBeInTheDocument();
+  });
+
+  it('keeps local diagnosis visible when the Advisor provider fails', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue(inspectionResult);
+    vi.mocked(window.ncl.askAdvisor).mockRejectedValue(new Error('offline'));
+    localStorage.setItem('ncl.ai-advisor-consent.v1', 'accepted');
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    await screen.findByText('Converse sobre este arquivo');
+    fireEvent.click(screen.getByRole('button', { name: 'Conversar sobre este arquivo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eu ainda preciso dele?' }));
+    expect(await screen.findByText(/AI Advisor indisponível/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'JavaScript application bundle' })).toBeInTheDocument();
+    expect(screen.getByText('Revisar antes de decidir')).toBeInTheDocument();
   });
 
   it('groups optimization guidance and explains every recommendation', async () => {
