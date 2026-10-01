@@ -27,6 +27,16 @@ export function AIAdvisorPanel({ inspection }: { inspection: FileInspection }) {
     setActive(true);
   };
 
+  const revokeConsent = () => {
+    localStorage.removeItem(CONSENT_KEY);
+    setConsented(false);
+    setDisclosureOpen(false);
+    setActive(false);
+    setMessages([]);
+    setIntent('');
+    setQuestion('');
+  };
+
   const ask = async (selectedQuestion = question) => {
     const trimmed = selectedQuestion.trim();
     if (!trimmed || loading) return;
@@ -47,10 +57,11 @@ export function AIAdvisorPanel({ inspection }: { inspection: FileInspection }) {
   };
 
   return <section className="advisor-card" aria-labelledby="advisor-heading">
-    <div className="advisor-heading"><div><p className="eyebrow">AI STORAGE ADVISOR · OPCIONAL</p><h3 id="advisor-heading">Converse sobre este arquivo</h3></div><span>Therapy NCL tem prioridade</span></div>
+    <div className="advisor-heading"><div><p className="eyebrow">AJUDA CONTEXTUAL · OPCIONAL</p><h3 id="advisor-heading">Storage Advisor — modo local</h3><p>Respostas guiadas pelo conhecimento já validado no NEXACT; não é um assistente externo plenamente generativo.</p></div><span>Therapy NCL tem prioridade</span></div>
+    {consented && !disclosureOpen && <button className="text-button advisor-privacy-review" type="button" onClick={() => setDisclosureOpen(true)}>Revisar privacidade</button>}
     {!active && !disclosureOpen && <><p>Receba uma explicação contextual baseada no diagnóstico, nas fontes oficiais e na terapia local.</p><button type="button" onClick={openAdvisor}>Conversar sobre este arquivo</button></>}
-    {disclosureOpen && <div className="advisor-consent" role="dialog" aria-labelledby="advisor-consent-title"><strong id="advisor-consent-title">AI Storage Advisor</strong><p>Para responder, o NEXACT Storage enviará ao provider somente informações técnicas sanitizadas, como tipo, tamanho, aplicativo relacionado e diagnóstico.</p><p>O conteúdo do arquivo, o caminho completo e o nome de usuário não serão enviados. Nesta versão de homologação, o provider é local e não usa rede.</p><div><button className="secondary" type="button" onClick={() => setDisclosureOpen(false)}>Cancelar</button><button type="button" onClick={acceptConsent}>Continuar</button></div></div>}
-    {active && <div className="advisor-conversation">
+    {disclosureOpen && <div className="advisor-consent" role="dialog" aria-modal="false" aria-labelledby="advisor-consent-title"><strong id="advisor-consent-title">Privacidade do Storage Advisor</strong><p>O NEXACT prepara somente informações técnicas sanitizadas, como tipo, tamanho, aplicativo relacionado e diagnóstico.</p><p>O conteúdo do arquivo, o caminho completo e o nome de usuário não saem do computador. Nesta versão, o provider é local e não usa rede.</p><div>{consented ? <><button className="secondary" type="button" onClick={revokeConsent}>Revogar preferência</button><button type="button" onClick={() => setDisclosureOpen(false)}>Manter preferência</button></> : <><button className="secondary" type="button" onClick={() => setDisclosureOpen(false)}>Cancelar</button><button type="button" onClick={acceptConsent}>Continuar</button></>}</div></div>}
+    {active && !disclosureOpen && <div className="advisor-conversation">
       <div className="advisor-authority"><strong>Orientação do Advisor</strong><span>Interpreta as evidências; não substitui nem altera a Terapia NCL.</span></div>
       {messages.length === 0 && <><p>O que você gostaria de entender?</p><div className="advisor-suggestions">{suggestions.map((suggestion) => <button className="secondary" type="button" key={suggestion} onClick={() => void ask(suggestion)}>{suggestion}</button>)}</div></>}
       <div className="advisor-messages" aria-live="polite">{messages.map((message, index) => message.role === 'USER'
@@ -70,7 +81,7 @@ function AdvisorResponseCard({ message }: { message: DisplayMessage }) {
   if (!answer) return <article className="advisor-message advisor-response"><strong>Orientação do Advisor</strong><p>{message.text}</p></article>;
   const response = answer.response;
   return <article className={`advisor-message advisor-response advisor-status-${answer.status.toLowerCase()}`}>
-    <header><strong>Orientação do Advisor</strong><span>{answer.provider.mode === 'LOCAL_REFERENCE' ? 'Provider local de homologação' : answer.provider.id}</span></header>
+    <header><strong>Orientação do Advisor</strong><span>{answer.provider.mode === 'LOCAL_REFERENCE' ? 'Modo local · resposta estruturada' : answer.provider.id}</span></header>
     <h4>{response.summary}</h4><p>{response.whatItIs}</p>
     <dl><div><dt>Consequência</dt><dd>{response.consequence}</dd></div><div><dt>Como interpretar a terapia</dt><dd>{response.recommendationExplanation}</dd></div><div><dt>Incerteza</dt><dd>{response.uncertainty}</dd></div></dl>
     {response.alternatives.length > 0 && <><h5>Alternativas e pré-requisitos</h5><ul>{response.alternatives.map((item) => <li key={item}>{item}</li>)}</ul></>}

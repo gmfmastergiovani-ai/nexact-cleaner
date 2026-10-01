@@ -159,21 +159,99 @@ describe('NEXACT Storage desktop UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
     expect(await screen.findByRole('dialog', { name: 'bundle.js' })).toBeInTheDocument();
     expect(window.ncl.inspectFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'C:\\Demo\\dist\\bundle.js' }));
-    expect(screen.getByText(/O QUE É ESTE ARQUIVO/)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'JavaScript application bundle' })).toBeInTheDocument();
-    expect(screen.getByText('Reconhecido')).toBeInTheDocument();
+    expect(screen.getByText('RESUMO · O ESSENCIAL')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'JavaScript application bundle' })).toHaveLength(2);
+    expect(screen.getByText('Reconhecido localmente')).toBeInTheDocument();
     expect(screen.getByText('Entregar código compilado da aplicação.')).toBeInTheDocument();
-    expect(screen.getByText(/PROGNÓSTICO/)).toBeInTheDocument();
-    expect(screen.getByText(/TERAPIA/)).toBeInTheDocument();
-    expect(screen.getByText('Revisar antes de decidir')).toBeInTheDocument();
-    expect(screen.getByText('Revisão manual')).toBeInTheDocument();
+    expect(screen.getByText(/Prognóstico · impacto/)).toBeInTheDocument();
+    expect(screen.getByText('O QUE FAZER · TERAPIA NCL')).toBeInTheDocument();
+    expect(screen.getAllByText('Revisar antes de decidir')).toHaveLength(2);
+    expect(screen.getAllByText('Revisão manual')).toHaveLength(2);
     expect(screen.getByText('Não recomendada')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /executar terapia/i })).not.toBeInTheDocument();
     expect(screen.getByText('LOCATION DEVELOPMENT')).toBeInTheDocument();
     expect(screen.getByText('Nenhuma ação foi executada.')).toBeInTheDocument();
-    expect(screen.getByText(/nunca acionam limpeza/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    expect(screen.getByText(/Nenhuma dessas áreas amplia a allowlist/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar File Inspector' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('makes unknown files conservative and useful instead of presenting an app failure', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue({
+      ...inspectionResult,
+      identity: { ...inspectionResult.identity, name: 'mystery.blob' },
+      recognition: { ...inspectionResult.recognition!, knowledgeId: 'unknown', candidateKnowledgeIds: [], canonicalName: 'Identidade técnica desconhecida', description: 'Sem identificação confirmada.', technology: 'unknown', vendor: 'unknown', category: 'UNKNOWN', componentRole: 'UNKNOWN', typicalPurpose: 'unknown', evidence: [], confidence: 'UNKNOWN', status: 'UNKNOWN' },
+      guidance: {
+        ...inspectionResult.guidance!,
+        prognosis: { ...inspectionResult.guidance!.prognosis, status: 'INSUFFICIENT_EVIDENCE', impactLevel: 'UNKNOWN', confidence: 'UNKNOWN', consequences: [], recoverability: ['UNKNOWN'] },
+        therapy: { ...inspectionResult.guidance!.therapy, recommendation: 'INSUFFICIENT_EVIDENCE', preferredMethod: 'NONE', alternatives: ['KEEP', 'REVIEW'], directDeleteSafety: 'DIRECT_DELETE_UNKNOWN', expectedBenefit: { kind: 'SPACE_INVOLVED', bytes: 500_000_000, description: 'Tamanho envolvido; não é recuperação garantida.' } },
+      },
+    });
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    expect((await screen.findAllByText('Não identificado com confiança')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Não há evidência suficiente para recomendar exclusão/)).toBeInTheDocument();
+    expect(screen.getByText('O que você pode fazer')).toBeInTheDocument();
+    expect(screen.getByText('Verificar qual aplicativo criou este arquivo.')).toBeInTheDocument();
+    expect(screen.getAllByText('Espaço envolvido').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Espaço potencialmente recuperável')).not.toBeInTheDocument();
+  });
+
+  it('surfaces a high-impact direct-delete prohibition in the first summary and Therapy', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue({
+      ...inspectionResult,
+      identity: { ...inspectionResult.identity, name: 'userdata-qemu.img.qcow2' },
+      recognition: { ...inspectionResult.recognition!, canonicalName: 'Android Emulator — dados do dispositivo virtual', category: 'USER_DATA', componentRole: 'USER_DATA' },
+      guidance: { ...inspectionResult.guidance!, prognosis: { ...inspectionResult.guidance!.prognosis, impactLevel: 'HIGH' }, therapy: { ...inspectionResult.guidance!.therapy, recommendation: 'DO_NOT_DELETE_DIRECTLY', preferredMethod: 'AVD_MANAGER', directDeleteSafety: 'DIRECT_DELETE_DANGEROUS' } },
+    });
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    expect((await screen.findAllByText('Não excluir diretamente')).length).toBeGreaterThan(0);
+    expect(screen.getByText('Não excluir diretamente.')).toBeInTheDocument();
+    expect(screen.getAllByText('Android Virtual Device Manager').length).toBeGreaterThan(0);
+  });
+
+  it('explains why low impact does not authorize direct deletion', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue({
+      ...inspectionResult,
+      identity: { ...inspectionResult.identity, name: 'CC_win_2_swencode.yuv' },
+      recognition: { ...inspectionResult.recognition!, canonicalName: 'CapCut ByteBench cache', category: 'APPLICATION_CACHE', componentRole: 'CACHE' },
+      guidance: { ...inspectionResult.guidance!, prognosis: { ...inspectionResult.guidance!.prognosis, impactLevel: 'LOW' }, therapy: { ...inspectionResult.guidance!.therapy, recommendation: 'REMOVE_VIA_APPLICATION', preferredMethod: 'APPLICATION_SETTINGS', directDeleteSafety: 'DIRECT_DELETE_NOT_RECOMMENDED' } },
+    });
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    expect(await screen.findByText('Sem contradição:')).toBeInTheDocument();
+    expect(screen.getByText(/baixo impacto esperado não significa/)).toBeInTheDocument();
+    expect(screen.getAllByText('Configurações do aplicativo').length).toBeGreaterThan(0);
+  });
+
+  it('labels partial official evidence separately from local recognition and counts sources', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue({ ...inspectionResult, officialKnowledge: officialKnowledgeLibrary.get('CAPCUT_BYTEBENCH_CACHE')! });
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    expect(await screen.findByText('Documentação oficial parcial')).toBeInTheDocument();
+    expect(screen.getByText('1 fonte oficial')).toBeInTheDocument();
+    expect(screen.getByText(/Reconhecido localmente\./)).toBeInTheDocument();
+    expect(screen.getByText(/ByteBench ou exclusão manual/).closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(screen.getByText('Ver evidências e fontes oficiais'));
+    expect(screen.getByText(/ByteBench ou exclusão manual/)).toBeInTheDocument();
+  });
+
+  it('moves focus into the Inspector, closes with Escape and restores the list focus', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue(inspectionResult);
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    const inspectButton = screen.getByRole('button', { name: 'Inspecionar' });
+    inspectButton.focus(); fireEvent.click(inspectButton);
+    const closeButton = await screen.findByRole('button', { name: 'Fechar File Inspector' });
+    expect(closeButton).toHaveFocus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'bundle.js' })).not.toBeInTheDocument();
+    expect(inspectButton).toHaveFocus();
   });
 
   it('shows curated provenance and performs research only after an explicit privacy confirmation', async () => {
@@ -191,8 +269,10 @@ describe('NEXACT Storage desktop UI', () => {
     render(<App />); await analyze();
     fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
-    await screen.findByText('Conhecimento oficial e proveniência');
-    expect(screen.getByText('Verificado em fonte oficial')).toBeInTheDocument();
+    await screen.findByText('Fontes e evidências');
+    expect(screen.getByText('Documentação oficial verificada')).toBeInTheDocument();
+    expect(screen.getByText('2 fontes oficiais')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Ver evidências e fontes oficiais'));
     expect(screen.getByText(/O WSL 2 armazena/)).toBeInTheDocument();
     expect(window.ncl.researchOfficialKnowledge).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Consultar fontes oficiais agora' }));
@@ -200,7 +280,7 @@ describe('NEXACT Storage desktop UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continuar pesquisa' }));
     expect(await screen.findByText('Fontes oficiais acessíveis')).toBeInTheDocument();
     expect(window.ncl.researchOfficialKnowledge).toHaveBeenCalledWith(expect.objectContaining({ knowledgeId: 'WSL_EXT4_VHDX' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Abrir fonte' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /Abrir fonte oficial:/ })[0]);
     expect(window.ncl.openOfficialSource).toHaveBeenCalledWith(officialKnowledge.sources[0].url);
   });
 
@@ -220,7 +300,7 @@ describe('NEXACT Storage desktop UI', () => {
     render(<App />); await analyze();
     fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
-    await screen.findByText('Converse sobre este arquivo');
+    await screen.findByText('Storage Advisor — modo local');
     fireEvent.click(screen.getByRole('button', { name: 'Conversar sobre este arquivo' }));
     expect(screen.getByText(/O conteúdo do arquivo, o caminho completo/)).toBeInTheDocument();
     expect(window.ncl.askAdvisor).not.toHaveBeenCalled();
@@ -228,10 +308,29 @@ describe('NEXACT Storage desktop UI', () => {
     expect(screen.getByText('Therapy NCL tem prioridade')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'O que acontece se remover?' }));
     expect(await screen.findByText('A Terapia NCL recomenda revisão.')).toBeInTheDocument();
-    expect(screen.getByText('Provider local de homologação')).toBeInTheDocument();
+    expect(screen.getByText('Modo local · resposta estruturada')).toBeInTheDocument();
     expect(screen.getByText(/Interpreta as evidências; não substitui/)).toBeInTheDocument();
     expect(window.ncl.askAdvisor).toHaveBeenCalledWith(expect.objectContaining({ userQuestion: 'O que acontece se remover?' }));
     expect(screen.queryByRole('button', { name: /excluir|limpar|executar|powershell/i })).not.toBeInTheDocument();
+  });
+
+  it('supports cancelling, persisting and revoking the local Advisor consent', async () => {
+    vi.mocked(window.ncl.inspectFile).mockResolvedValue(inspectionResult);
+    render(<App />); await analyze();
+    fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
+    await screen.findByText('Storage Advisor — modo local');
+    fireEvent.click(screen.getByRole('button', { name: 'Conversar sobre este arquivo' }));
+    expect(screen.getByRole('dialog', { name: 'Privacidade do Storage Advisor' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(localStorage.getItem('ncl.ai-advisor-consent.v1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Conversar sobre este arquivo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(localStorage.getItem('ncl.ai-advisor-consent.v1')).toBe('accepted');
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar privacidade' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Revogar preferência' }));
+    expect(localStorage.getItem('ncl.ai-advisor-consent.v1')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Conversar sobre este arquivo' })).toBeInTheDocument();
   });
 
   it('keeps local diagnosis visible when the Advisor provider fails', async () => {
@@ -241,12 +340,12 @@ describe('NEXACT Storage desktop UI', () => {
     render(<App />); await analyze();
     fireEvent.click(screen.getByRole('tab', { name: 'Arquivos grandes' }));
     fireEvent.click(screen.getByRole('button', { name: 'Inspecionar' }));
-    await screen.findByText('Converse sobre este arquivo');
+    await screen.findByText('Storage Advisor — modo local');
     fireEvent.click(screen.getByRole('button', { name: 'Conversar sobre este arquivo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Eu ainda preciso dele?' }));
     expect(await screen.findByText(/AI Advisor indisponível/)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'JavaScript application bundle' })).toBeInTheDocument();
-    expect(screen.getByText('Revisar antes de decidir')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'JavaScript application bundle' })).toHaveLength(2);
+    expect(screen.getAllByText('Revisar antes de decidir')).toHaveLength(2);
   });
 
   it('groups optimization guidance and explains every recommendation', async () => {

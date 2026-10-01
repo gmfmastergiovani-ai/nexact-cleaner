@@ -236,6 +236,18 @@ describe('provider failure isolation and cost controls', () => {
 
 describe('NCL-08E homologation scenarios and isolation', () => {
   it.each([
+    'Posso apagar?', 'O que acontece se apagar?', 'Eu não uso mais esse programa.',
+    'Como libero esse espaço?', 'Preciso deste arquivo?', 'Qual a opção mais segura?',
+  ])('keeps the answer subordinate to Therapy for the UX question: %s', async (userQuestion) => {
+    const inspection = await enriched('C:\\Users\\Ana\\.android\\avd\\Pixel.avd\\userdata-qemu.img.qcow2', 'DISK_IMAGES');
+    const answer = await new AIAdvisorService().ask({ inspection, userQuestion });
+    expect(answer.status).toBe('AVAILABLE');
+    expect(answer.response.recommendationExplanation).toContain(inspection.guidance?.therapy.preferredMethod);
+    expect(answer.response.consequence).toMatch(/remoção direta pode destruir/i);
+    expect(answer.execution).toBe('NOT_EXECUTED');
+  });
+
+  it.each([
     ['C:\\Users\\Ana\\.android\\avd\\Pixel.avd\\userdata-qemu.img.qcow2', 'DISK_IMAGES', /imagem gravável/i],
     ['C:\\Users\\Ana\\AppData\\Local\\CapCut\\User Data\\Cache\\bytebench\\CC_win_2_swencode.yuv', undefined, /cache do CapCut/i],
     ['C:\\Users\\Ana\\AppData\\Local\\Packages\\Ubuntu\\LocalState\\ext4.vhdx', 'DISK_IMAGES', /disco virtual/i],
