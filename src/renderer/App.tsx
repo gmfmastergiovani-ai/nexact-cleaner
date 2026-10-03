@@ -31,7 +31,7 @@ type Page = 'overview' | 'storage' | 'optimization' | 'history' | 'cloud';
 type StorageView = 'location' | 'categories' | 'large-files' | 'extensions';
 
 const EXECUTABLE_RULES = new Set(['cleanup.known-user-temp@1', 'cleanup.known-package-cache@1']);
-const RELEASE_LABEL = '0.1.0 · Early Access';
+const RELEASE_LABEL = '0.2.0 · Early Access';
 const categoryLabels: Record<StorageCategory, string> = {
   DOCUMENTS: 'Documentos', IMAGES: 'Imagens', VIDEOS: 'Vídeos', AUDIO: 'Áudio',
   ARCHIVES: 'Compactados', INSTALLERS: 'Instaladores', TEMPORARY: 'Temporários', CACHE: 'Cache',

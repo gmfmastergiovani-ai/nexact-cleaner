@@ -1,18 +1,62 @@
 {
-  "file": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe",
-  "bytes": 112597156,
-  "sha256": "D691472D01056EC20FCC9AF0D71D3549704D23F8CC25BBDEBDA5C245FDA1A93C",
+  "file": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe",
+  "bytes": 112642004,
+  "sha256": "3218F884BDC42DA200016E1A797E049045F758AA9C0FEB3F8EB7A110BA08D9CF",
   "parts": [
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part01", "bytes": 10485760, "sha256": "833C6C562039A9F39E625304E108DB15F040245CA28869C5FD03B8DC9751A65B" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part02", "bytes": 10485760, "sha256": "3102CB91D29C0298C3916E3ACD5D35D3FC3DBC4130FDFD6DDD138C3B0B99FB70" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part03", "bytes": 10485760, "sha256": "62E38C5344616F9BCE2542BE409927E0FD9C04C7E9E6D026CA893EA26FCE8617" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part04", "bytes": 10485760, "sha256": "02840C4DEEDFFB5125FA8FF68ABAF5C140039F6E871EF710703868457E4C8878" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part05", "bytes": 10485760, "sha256": "A4064FAE9466F574450CC73EDD682488E2BF8DA1697FA506E31ECE63EB2856BE" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part06", "bytes": 10485760, "sha256": "ED299120035A42EDC663C076AC829CDBE2D6F739931F68E9C991CE71F163C1CE" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part07", "bytes": 10485760, "sha256": "2670066347F5F0C8D3BF0315CAE69180B2C8CB4935297C44F1F09079A01A4656" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part08", "bytes": 10485760, "sha256": "E532D9986907F1D81D60DB99A0F901B0B6931D165A6266FD1C43275D47570E21" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part09", "bytes": 10485760, "sha256": "AF3BEFF1B72107F1359D322B9C37FA46CEFFDC5D9F21D395D0B4E89ECFCF6047" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part10", "bytes": 10485760, "sha256": "05C083A1A768493F235C7705716E6FEF77ECC8B5C258ED0B25BB81B409E15F4C" },
-    { "name": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.exe.part11", "bytes": 7739556, "sha256": "59D5B18106D3482902801126D70C619BCF0242C33994D6D19ABC5FF1E6802B00" }
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part01",
+      "bytes": 10485760,
+      "sha256": "026978F72585D1021D4CC816B3BC056342283F835930E6F8584A32AD343EE91D"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part02",
+      "bytes": 10485760,
+      "sha256": "24408BAEC3955AC435E4BF6328C38C98EC045F37754755A2762AA8D3DD3C67BD"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part03",
+      "bytes": 10485760,
+      "sha256": "723AAE78E4D5BA300F7980C92EBDC8A45A8CFD68AA77BAEA4A7AE07AAFFC0037"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part04",
+      "bytes": 10485760,
+      "sha256": "BB3A96E85D486C3CAE5E22363A447F3EC9816AF0F9798767278CE53B9A0B0D65"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part05",
+      "bytes": 10485760,
+      "sha256": "AF035CAEB8B15EBC5B55A133E869EA4ABE9030269F1F1FF1D9C69CACB555E6FF"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part06",
+      "bytes": 10485760,
+      "sha256": "C333359D7845B22CE6F28878533DDA1C0D7C04FA8AAA79D1D769B104096323FD"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part07",
+      "bytes": 10485760,
+      "sha256": "0E5429C8A497073D6CCB9DE73F0809B516448EBB38B6A627C8A9CF03B98A5E15"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part08",
+      "bytes": 10485760,
+      "sha256": "67BE5A10F4FA9533156D3EEFEF131A9F28496F538B6CDE80106763DB93C63A69"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part09",
+      "bytes": 10485760,
+      "sha256": "0E4F8CFD56C68EF9053D4049523B59EAAFABDE38F405473905980BD1E7D0D43E"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part10",
+      "bytes": 10485760,
+      "sha256": "8CB8E97F05D91DFC882CFE9E89C66E681EF7C08A84A3AAF7F08EF703D18143D9"
+    },
+    {
+      "name": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.exe.part11",
+      "bytes": 7784404,
+      "sha256": "6A2031BD39476E76B786B71DC58625E9C46B27FE45AE1170C9B9ED198FD984CA"
+    }
   ]
 }

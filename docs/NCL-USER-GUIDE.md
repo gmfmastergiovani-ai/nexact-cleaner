@@ -1,4 +1,4 @@
-# Guia do usuário — NEXACT Storage 0.1.0 Early Access
+# Guia do usuário — NEXACT Storage 0.2.0 Early Access
 
 ## Visão geral
 
@@ -25,6 +25,16 @@ Em **Categorias**, consulte documentos, imagens, vídeos, áudio, compactados, i
 ## Arquivos grandes
 
 Em **Arquivos grandes**, escolha o limite desejado e revise nome, caminho, tamanho e categoria. Um arquivo grande nunca é classificado automaticamente como descartável.
+
+## File Inspector
+
+Use **Inspecionar** em um arquivo para ver quatro camadas separadas: **Diagnóstico → Prognóstico → Terapia → Método**. O Inspector explica o que o item provavelmente é, o que pode acontecer se você mexer nele, qual conduta é apropriada e quais evidências sustentam a conclusão.
+
+O reconhecimento é conservador. Fontes oficiais podem aparecer como evidência parcial; quando não há informação suficiente, a classificação permanece `UNKNOWN`. Isso não transforma um arquivo em limpeza segura.
+
+## Storage Advisor
+
+O **Storage Advisor** responde, por processamento local, a perguntas sobre o item inspecionado e organiza a resposta pelas mesmas quatro camadas. Ele não é um serviço generativo externo, não envia caminhos ou conteúdo de arquivos e não executa ações. Toda exclusão continua dependente dos gates do Optimization Center e do fluxo de confirmação.
 
 ## Otimização e níveis de risco
 

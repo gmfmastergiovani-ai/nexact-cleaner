@@ -1,0 +1,22 @@
+NEXACT Storage 0.2.0 Early Access
+Publicação: 2026-10-02
+Plataforma: Windows x64
+Assinatura: UNSIGNED EARLY ACCESS
+
+DESTAQUES
+- File Inspector com Diagnóstico, Prognóstico, Terapia e Método.
+- Reconhecimento conservador e estado UNKNOWN quando faltam evidências.
+- Official Knowledge local e offline-first, com fontes e estado parcial explícito.
+- Storage Advisor contextual, com processamento local e sem execução de ações.
+- Storage Analyzer, Optimization Center, Simulation e Safe Cleanup allowlisted.
+
+PRIVACIDADE
+Scanner, Inspector, reconhecimento, terapia e Advisor processam localmente. Não há telemetria nem envio de caminhos ou conteúdo de arquivos. Pesquisa oficial externa, quando disponível, exige ação explícita e consentimento e usa apenas termos técnicos genéricos e sanitizados.
+
+LIMITAÇÕES
+- Windows x64 inicialmente.
+- Build sem assinatura institucional.
+- Cloud e histórico persistente ainda não foram implementados.
+- Bytes físicos, estado cloud-only, reconhecimento e fontes podem permanecer parciais ou UNKNOWN.
+- O Advisor não executa ações.
+- A limpeza é restrita a temporários e caches conhecidos de baixo risco.

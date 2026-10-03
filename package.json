@@ -1,6 +1,6 @@
 {
   "name": "nexact-cleaner",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "author": "NEXACT",
   "copyright": "Copyright © 2026 NEXACT",
@@ -89,13 +89,13 @@
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "NEXACT Storage",
-      "uninstallDisplayName": "NEXACT Storage 0.1.0 Early Access",
+      "uninstallDisplayName": "NEXACT Storage 0.2.0 Early Access",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
       "runAfterFinish": false,
       "deleteAppDataOnUninstall": true,
-      "artifactName": "NEXACT-Storage-0.1.0-Early-Access-Windows-x64.${ext}"
+      "artifactName": "NEXACT-Storage-0.2.0-Early-Access-Windows-x64.${ext}"
     }
   },
   "allowScripts": {

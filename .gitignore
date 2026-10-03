@@ -11,6 +11,7 @@ website/dist/downloads/*.exe
 website/dist/downloads/parts/
 website-publish/
 .npm-cache/
+.tmp/
 .electron-cache/
 .electron-builder-cache/
 .electron-localappdata/

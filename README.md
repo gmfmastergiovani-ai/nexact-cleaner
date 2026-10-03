@@ -4,12 +4,14 @@
 
 O NEXACT Storage é um gerenciador de armazenamento desktop local-first para Windows x64. Ele apresenta volumes, encontra pontos de maior consumo, classifica conteúdo, destaca arquivos grandes e extensões dominantes e transforma evidências em recomendações explicáveis.
 
-## Early Access 0.1.0
+## Early Access 0.2.0
 
 Esta versão inclui:
 
 - Storage Scanner e Critical Point Finder com drill-down;
 - Storage Analyzer com categorias, Large Files, Top Extensions e Development Awareness;
+- File Inspector com reconhecimento conservador, impacto, fontes e método;
+- Storage Advisor local, contextual e sem execução de ações;
 - Optimization Center com recomendações explicáveis e níveis de risco;
 - Simulation read-only;
 - Safe Cleanup restrito a regras `LOW` explicitamente allowlisted;
@@ -22,7 +24,7 @@ O produto não possui Registry Cleaner, otimizador de RAM, gerenciamento de rede
 ## Documentação
 
 - [Guia do usuário](docs/NCL-USER-GUIDE.md)
-- [Release notes 0.1.0 Early Access](docs/NCL-07-RELEASE-NOTES.md)
+- [Release notes 0.2.0 Early Access](docs/NCL-10-RELEASE-NOTES.md)
 - [Privacidade](docs/NCL-PRIVACY.md)
 - [Segurança](docs/NCL-00-SECURITY.md)
 - [Homologação real](docs/NCL-06-REAL-STORAGE-VALIDATION.md)

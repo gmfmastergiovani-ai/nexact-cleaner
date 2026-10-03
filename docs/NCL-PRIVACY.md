@@ -1,8 +1,8 @@
 # Privacidade — NEXACT Storage
 
-Versão da declaração: 0.1.0 Early Access
+Versão da declaração: 0.2.0 Early Access
 
-Data: 2026-09-29
+Data: 2026-10-02
 
 ## Princípio
 
@@ -12,7 +12,11 @@ O NEXACT Storage usa metadados do filesystem — como caminho, nome, tamanho, da
 
 ## Dados que não são enviados
 
-A revisão do código da versão 0.1.0 confirmou que o produto não implementa telemetria, analytics, crash reporting remoto, upload de relatórios ou envio de nomes, caminhos, conteúdo e métricas de armazenamento à NEXACT ou a terceiros.
+A revisão do código da versão 0.2.0 confirmou que o produto não implementa telemetria, analytics, crash reporting remoto, upload de relatórios ou envio de nomes, caminhos, conteúdo e métricas de armazenamento à NEXACT ou a terceiros.
+
+Scanner, File Inspector, mecanismo de reconhecimento, prognóstico, terapia e Storage Advisor usam processamento local. O Advisor recebe apenas o contexto que já está na sessão do aplicativo, não abre o conteúdo dos arquivos e não executa exclusão, movimentação ou outra ação no sistema.
+
+A base Official Knowledge é local e offline-first. Uma pesquisa oficial externa só ocorre após ação explícita e consentimento do usuário; quando autorizada, usa termos técnicos genéricos e sanitizados, sem nomes pessoais, caminhos locais ou conteúdo de arquivos. A disponibilidade de fontes oficiais é parcial e itens sem evidência suficiente permanecem `UNKNOWN`.
 
 O módulo Disk não depende de rede. O aplicativo não altera configuração de rede, adaptadores, drivers, serviços de rede, Winsock ou Registry relacionado a rede.
 
@@ -28,4 +32,4 @@ Cloud Storage Management não foi implementado. Pastas sincronizadas são tratad
 
 ## Mudanças futuras
 
-Qualquer telemetria futura deverá ser explicitamente documentada, submetida a nova análise de privacidade e não poderá ser introduzida silenciosamente. Esta declaração descreve somente a versão 0.1.0 Early Access.
+Qualquer telemetria futura deverá ser explicitamente documentada, submetida a nova análise de privacidade e não poderá ser introduzida silenciosamente. Esta declaração descreve somente a versão 0.2.0 Early Access.
