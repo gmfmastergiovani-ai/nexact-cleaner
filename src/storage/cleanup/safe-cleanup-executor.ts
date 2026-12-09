@@ -8,7 +8,6 @@ import type {
   CleanupExecutionPlan,
   CleanupItemReport,
   CleanupProgress,
-  CleanupRemovalMethod,
   CleanupReport,
   KnownOrUnknown,
   OptimizationFinding,
@@ -16,21 +15,11 @@ import type {
   SimulationPlanItem,
 } from '../../shared/contracts.js';
 import { recommendOptimization, recommendationRuleRegistry } from '../optimization/recommendation-engine.js';
+import { executionAllowlist } from './execution-allowlist.js';
+
+export { executionAllowlist, type ExecutionAllowlistRule } from './execution-allowlist.js';
 
 export const DESTRUCTIVE_ACTIONS_ENABLED = process.env.NCL_DESTRUCTIVE_ACTIONS_ENABLED === '1';
-
-export interface ExecutionAllowlistRule {
-  ruleId: string;
-  ruleVersion: number;
-  allowedRisk: 'LOW';
-  removalMethod: Extract<CleanupRemovalMethod, 'DELETE'>;
-  fileOnly: true;
-}
-
-export const executionAllowlist: readonly ExecutionAllowlistRule[] = Object.freeze([
-  { ruleId: 'cleanup.known-user-temp', ruleVersion: 1, allowedRisk: 'LOW', removalMethod: 'DELETE', fileOnly: true },
-  { ruleId: 'cleanup.known-package-cache', ruleVersion: 1, allowedRisk: 'LOW', removalMethod: 'DELETE', fileOnly: true },
-]);
 
 type FileStats = Awaited<ReturnType<typeof lstat>>;
 export interface CleanupFileSystem {

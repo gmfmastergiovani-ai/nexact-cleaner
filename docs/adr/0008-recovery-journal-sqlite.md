@@ -1,0 +1,9 @@
+# ADR 0008 — SQLite para o journal de recuperação
+
+- Status: Aceito para o futuro backend. NCL-09A entrega o contrato e a simulação.
+
+Diferentemente do índice de scan dos ADRs 0003 e 0006, o journal é condição para remover a origem e reconciliar falhas. Escolhemos SQLite local embarcado com WAL, `synchronous=FULL`, `foreign_keys=ON` por conexão e verificação das opções efetivas. As tabelas previstas são `operations`, `items` e `transitions`, com referências, esquema versionado e chave única `(item_id, revision)`. A transação atualiza a projeção com compare-and-swap e insere o evento. Uma futura operação bloqueia se essa transação não puder ser confirmada.
+
+JSONL facilita inspeção, mas exige projetar commit de múltiplos registros, detecção de truncamento, locking, replay, índices e migrações. Arquivos JSON substituídos atomicamente simplificam estado isolado e dificultam histórico e coordenação. Serviço de banco é desnecessário para um app local. SQLite oferece essas propriedades com uma dependência embutida, mantendo a fronteira recuperável independente do scanner.
+
+Manter banco, WAL e SHM juntos em volume fixo local, fora de sync, com ACL restritiva. Backup deve usar a API consistente de SQLite, sem copiar apenas o arquivo principal de um banco ativo. Corrupção, versão inesperada ou falha de commit aciona modo de inspeção e bloqueio de mutações. Preservar dados de Recovery em upgrades e desinstalação antes de ativar o backend. A seleção do binding e o ensaio no Electron empacotado ficam para o primeiro marco que precise persistir antes de mover dados. As garantias dependem de VFS, flush e hardware corretos e não abrangem o filesystem do payload. [SQLite — WAL](https://www.sqlite.org/wal.html) · [SQLite — synchronous](https://www.sqlite.org/pragma.html#pragma_synchronous)

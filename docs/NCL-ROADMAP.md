@@ -13,6 +13,17 @@
 9. **NCL-06 Real Storage Validation — PASS** — cenários reais, comparação independente, safety hardening, crash/restart e escala de 1 milhão de itens.
 10. **NCL-07 Early Access — LIBERADO** — distribuição controlada e feedback.
 
+## NCL-09 — Recuperação de arquivos
+
+O desenvolvimento continua a partir da versão **NEXACT Storage 0.2.0 Early Access** publicada no NCL-10.
+
+1. **NCL-09A Recovery Architecture & Safety Policy** — [contratos, simulações e política](NCL-09A-RECOVERY-ARCHITECTURE.md).
+2. **NCL-09B Quarantine Engine** — implementação e validação isolada de quarentena, condicionada à homologação de NCL-09A.
+3. **NCL-09C Restore & Undo Engine** — restauração e Undo auditáveis por item.
+4. **NCL-09D Persistent History & Recovery Center** — histórico e interface local de recuperação.
+5. **NCL-09E Real-World Validation & Safety Hardening** — validação no Windows com falhas e fixtures controladas.
+6. **NCL-09R NEXACT Storage 0.3.0 Early Access Release** — publicação após homologação.
+
 ## Backlog pós-V1
 
 - Large/forgotten files.
